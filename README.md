@@ -69,7 +69,7 @@ the exported `.py` contains English comments and no stray Chinese.
 ### Option 1 — download the release archive (recommended)
 
 Go to the **Releases** page of this repository and download
-`实验数据可视化工具-v1.0.zip` (about 326 MB). Unzip it anywhere and double-click
+`实验数据可视化工具-v1.0.zip` (about 345 MB). Unzip it anywhere and double-click
 `启动.cmd`.
 
 The archive already contains the Python dependencies, so there is nothing to install
@@ -148,7 +148,7 @@ machines. `fonts-noto-cjk` is installed in the image so Chinese labels render
 correctly.
 
 > **Verification status**: the image has been **really built and verified** on this
-> machine (WSL 2 + Docker Desktop 4.103.0, WSL2 backend): image size **917.8 MiB**
+> machine (WSL 2 + Docker Desktop 4.103.0, WSL2 backend): image size **917.9 MiB**
 > (240 MB on disk, ≤ 1 GB), `docker compose up` answers `/_stcore/health` with 200,
 > and inside the image the app really runs data → clean → draw with the CJK font
 > resolving to `Noto Sans CJK SC`. On top of that there is a Docker-free
@@ -233,7 +233,7 @@ The Docker image binds the same way.
 - The guide page itself is bilingual.
 
 The whole thing also stays under the **1 GB** budget (the release archive is about
-**326 MB**) and runs smoothly on an ordinary 8 GB office laptop.
+**345 MB**) and runs smoothly on an ordinary 8 GB office laptop.
 
 ---
 
@@ -368,7 +368,9 @@ against the *contents of the zip*:
 - the entry script is in the top level
 - `numpy/pandas/matplotlib` contain `.pyd` files
 - the `.cmd` / `.vbs` files are pure ASCII with CRLF
-- there are no `.pyc` caches and no `.exe` files
+- `.pyc` files are only allowed inside the bundled dependencies (they **must** be
+  there, otherwise the user's first launch has to compile them — which is slow);
+  the repository's own bytecode caches are still excluded. There are no `.exe` files
 - the archive stays under 1 GB
 
 > The gate has to assert the **artefact**, not the code: an exclusion-rule mistake is

@@ -4,7 +4,7 @@
 #  验证状态：**已真机构建并验收通过**
 #  （本机装了 WSL 2 + Docker Desktop 4.103.0，走 WSL2 后端）：
 #    · docker build -t expviz:1.0 .  → 成功
-#    · 镜像体积 917.8 MiB（962MB），磁盘占用 240MB → ≤ 1GB（需求四）
+#    · 镜像体积 917.9 MiB（962MB），磁盘占用 240MB → ≤ 1GB（需求四）
 #    · docker compose up -d → GET /_stcore/health 返回 200，首页 200
 #    · 容器内 app 真跑通 读数据 → 清洗 → 出图，中文字体解析为 Noto Sans CJK SC
 #  复现命令：powershell -ExecutionPolicy Bypass -File scripts\tools\docker-build-verify.ps1

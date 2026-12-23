@@ -111,7 +111,7 @@ def main() -> int:
         else:
             shutil.rmtree(victim)
             bad_zip = tmp / "bad.zip"
-            # 用 ZIP_STORED 不压缩：包里 326MB 大多已经是压过的 wheel，
+            # 用 ZIP_STORED 不压缩：包里 345MB 大多已经是压过的 wheel，
             # 再 deflate 一遍要好几分钟，而这门禁只关心**条目**。
             with zipfile.ZipFile(bad_zip, "w", zipfile.ZIP_STORED) as z:
                 for p in tmp.rglob("*"):

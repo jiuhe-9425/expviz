@@ -371,7 +371,7 @@ if ($exitCode -eq 0) {
     Write-Say '下一步 (按 1 → 4 做，别漏):'
     Write-Say '  1) 打开上面的地址, 看一眼 README 渲染正常不正常'
     Write-Say ''
-    Write-Say '  2) **把交付包挂成 Release 附件**（仓库里没有它 —— 326MB 不适合进 git）:'
+    Write-Say '  2) **把交付包挂成 Release 附件**（仓库里没有它 —— 345MB 不适合进 git）:'
     $zip = ''
     try {
         $zips = @(Get-ChildItem -LiteralPath (Join-Path $root 'dist') -Filter '*.zip' -ErrorAction Stop)

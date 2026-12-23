@@ -1216,14 +1216,14 @@ else offTxt = T('need_online');
 
 ## H. Containers and images
 
-### H1. Not pruning the build context → 700MB shipped to the daemon for nothing
+### H1. Not pruning the build context → 720MB shipped to the daemon for nothing
 
 **Symptom**: `docker build` sat at "transferring context" for several minutes, even
 though the Dockerfile only ever `COPY`s 4 items.
 
 **Root cause**: Docker hands the **whole build context** to the daemon, even the parts
 the Dockerfile never mentions. In this project `vendor/` (offline dependencies, 237MB)
-plus `dist/` (the release package, 326MB) ≈ 700MB all sit in there.
+plus `dist/` (the release package, 345MB) ≈ 720MB all sit in there.
 
 **Fix**: add a `.dockerignore` and keep out everything that is not needed. It **does
 not affect what gets installed inside the image**, only how much is transferred.
@@ -1413,7 +1413,7 @@ docker run --rm -v "<probe.py>:/probe.py:ro" expviz:1.0 python /probe.py
 The probe has to assert two things: the font resolves to `Noto Sans CJK SC`, and the
 rendered PNG has a normal byte count. (`scripts\tools\container_probe.py` is that probe.)
 
-Measured in this project: 1066 MiB → **917.8 MiB** (disk usage 240MB), within the limit.
+Measured in this project: 1066 MiB → **917.9 MiB** (disk usage 240MB), within the limit.
 
 ---
 

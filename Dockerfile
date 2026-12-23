@@ -16,7 +16,7 @@
 #
 #  ✅ 已做**真机构建**（本机装了 WSL 2 + Docker Desktop 4.103.0，WSL2 后端）：
 #      docker build -t expviz:1.0 .        → 成功
-#      镜像体积：917.8 MiB（962MB）/ 磁盘占用 240MB → **在 1GB 以内**（需求四）
+#      镜像体积：917.9 MiB（962MB）/ 磁盘占用 240MB → **在 1GB 以内**（需求四）
 #      docker compose up -d                → GET /_stcore/health 返回 200，首页 200
 #      容器内探针 → 字体解析出 "Noto Sans CJK SC"，
 #                    且 app 在镜像里真跑通了 读数据 → 清洗 → 出图（PNG/SVG/源码）
@@ -33,7 +33,7 @@
 #    - 基础镜像用 python:3.11-slim（比 -alpine 小，比完整版小很多）
 #    - 只装 matplotlib + pandas + streamlit 等必要依赖，不装科学计算全家桶
 #    - 不装编译器（--no-cache-dir + 不需要 build 工具链），装完立刻清理
-#    - .dockerignore 裁掉构建上下文（vendor/ + dist/ 约 700MB 不参与传输）
+#    - .dockerignore 裁掉构建上下文（vendor/ + dist/ 约 720MB 不参与传输）
 #    - 裁掉各包自带的 tests 目录（约 56MB）和 CJK 粗体字体（约 47MB）
 # ============================================================
 

@@ -81,7 +81,7 @@ python tests\multipython_test.py --python "<a 3.11 interpreter>" --expect-lock
 
 `e2e_test.py` starts a real Streamlit server and creates a real desktop shortcut, so
 on Windows it needs an interactive desktop session.
-`gate_selftest.py` re-packs the 326 MB archive, so it is slow — make sure `dist/`
+`gate_selftest.py` re-packs the 345 MB archive, so it is slow — make sure `dist/`
 holds a release archive before running it.
 
 **Touch anything Python-version-sensitive (syntax, dependencies, wheels) and you
@@ -215,7 +215,7 @@ A screenshot of the figure helps a lot when the issue is visual.
 2. Unpack `dist/实验数据可视化工具-v1.0.zip` into an empty directory and run it once
    more by hand.
 
-3. Upload the archive as a **GitHub Release asset** (not as a commit — it is 326 MB
+3. Upload the archive as a **GitHub Release asset** (not as a commit — it is 345 MB
    and it is a build artefact).
 
 4. Update the version in `launcher.py`, `app/main.py` and `打包.py`, then tag the

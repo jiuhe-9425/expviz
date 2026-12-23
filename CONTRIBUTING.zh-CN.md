@@ -75,7 +75,7 @@ python tests\multipython_test.py --python "<3.11 的解释器>" --expect-lock
 | `multipython_test.py` | 在别的 Python 版本上真跑离线安装 + 出图 |
 
 `e2e_test.py` 会真的拉起 Streamlit、真的建桌面快捷方式，Windows 上需要登录的桌面会话。
-`gate_selftest.py` 要重打一遍 326MB 的包，比较慢，跑之前先确认 `dist\` 里有交付包。
+`gate_selftest.py` 要重打一遍 345MB 的包，比较慢，跑之前先确认 `dist\` 里有交付包。
 
 **改了对 Python 版本敏感的代码（语法、依赖、wheel），必须跑 `multipython_test.py`。**
 交付包对外承诺支持 3.11–3.13，开发机只有一个解释器时，
@@ -199,7 +199,7 @@ st.caption(i18n.tr("preview_rows", lang, n=len(cleaned), m=200))
 
 2. 把 `dist\实验数据可视化工具-v1.0.zip` 解压到一个空目录，**手动再跑一遍**。
 
-3. 把压缩包作为 **GitHub Release 的附件**上传（别提交进 git —— 它有 326MB，
+3. 把压缩包作为 **GitHub Release 的附件**上传（别提交进 git —— 它有 345MB，
    而且是构建产物）。
 
 4. 更新 `launcher.py`、`app\main.py`、`打包.py` 里的版本号，然后打 tag。
