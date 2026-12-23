@@ -29,6 +29,7 @@ param(
     [string]$NotesFile = '',
     [string]$Branch = 'main',
     [string]$Api = 'https://api.github.com',
+    [int]$Attempts = 2,
     [switch]$DryRun
 )
 
@@ -67,7 +68,9 @@ if (-not (Test-Path -LiteralPath $NotesFile)) {
 }
 
 $assetName = Split-Path -Leaf $Zip
-$zipMB = [math]::Round((Get-Item -LiteralPath $Zip).Length / 1MB, 1)
+$asciiName = 'expviz-' + $Tag + '.zip'
+$zipSize = (Get-Item -LiteralPath $Zip).Length
+$zipMB = [math]::Round($zipSize / 1MB, 1)
 
 Say '============================================================'
 Say ' 发布 GitHub Release'
@@ -151,90 +154,197 @@ if ($rel.draft) {
            -Headers $headers -Body $bytes -ContentType 'application/json; charset=utf-8' -TimeoutSec 60
 }
 
-# --------------------------------------------------------------------- 2) 传附件
-# 同一个 Release 上已经有同名附件的话，先删掉再传（重跑脚本用）
-try {
-    $old = Invoke-RestMethod -Method Get -Uri "$Api/repos/$Owner/$Repo/releases/$($rel.id)/assets" -Headers $headers -TimeoutSec 60
-    foreach ($a in $old) {
-        if ($a.name -eq $assetName) {
-            Say ('已存在同名附件，正在删除后重传：' + $a.name)
-            Invoke-RestMethod -Method Delete -Uri $a.url -Headers $headers -TimeoutSec 60 | Out-Null
-        }
-    }
-} catch { }
+$uploadBase = ($rel.upload_url -replace '\{.*\}$', '')
 
-$uploadUrl = ($rel.upload_url -replace '\{.*\}$', '') + '?name=' + [uri]::EscapeDataString($assetName)
-
-# 传附件用 .NET 的 HttpWebRequest **流式**上传，不用 curl。
-#
-# 为什么不用 curl --config -（把认证头从 stdin 喂进去）：
-#   本机实测 curl 8.23.0 的「从 stdin 读配置」根本不工作 ——
-#   哪怕直写干净的字节（68 65 61 64 65 72 = "header"），它照样报
-#       curl: <stdin>:1 config file option '﻿header' is unknown
-#   而同样内容写成**配置文件**喂给它就完全正常。
-#   （curl 配 `--config <文件>` 没问题，只有 `-` 这种形式有问题。）
-#
-# 为什么不用 Invoke-WebRequest -InFile：它会把整个文件读进内存（345MB），
-#   而且 PS 5.1 对大 body 的处理不太稳。
-#
-# 为什么不用 curl 命令行带认证头：token 会出现在**进程命令行**里，
-#   同一台机器上的别的程序在任务管理器里能直接看到。
-#
-# 现在这样：token 只存在于本进程的内存（请求头对象），
-#   文件用 FileStream 边读边传，不落盘、不进命令行、不经任何管道。
-try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
-
-Say ('开始上传 ' + $zipMB + ' MB（大文件，请别关窗口）……')
-$fs = [IO.File]::OpenRead($Zip)
-$req = [Net.HttpWebRequest]::Create($uploadUrl)
-$req.Method = 'POST'
-$req.ContentType = 'application/octet-stream'
-$req.Accept = 'application/vnd.github+json'
-$req.UserAgent = 'expviz-release-publisher'
-$req.Headers.Add('Authorization', "Bearer $token")
-$req.ContentLength = $fs.Length
-$req.Timeout = 3600000
-$req.ReadWriteTimeout = 3600000
-$req.Proxy = $null              # 直连（和推送脚本那条已验证可行的路径保持一致）
-$sent = 0
-$lastPrint = 0
-try {
-    $rs = $req.GetRequestStream()
-    $buf = New-Object byte[] 1048576
-    while (($n = $fs.Read($buf, 0, $buf.Length)) -gt 0) {
-        $rs.Write($buf, 0, $n)
-        $sent += $n
-        if (($sent - $lastPrint) -ge 52428800) {      # 每 50MB 报一次
-            $lastPrint = $sent
-            Write-Host ('    已传 ' + [math]::Round($sent / 1MB, 0) + ' / ' + $zipMB + ' MB')
-        }
-    }
-    $rs.Close()
-} catch {
-    Write-Host ('上传失败：' + $_.Exception.Message)
-    Write-Host '换个网络再试一次即可（脚本会删掉半截附件再传）；或在浏览器里手动挂附件。'
-    try { $fs.Close() } catch { }
-    exit 1
-} finally {
-    try { $fs.Close() } catch { }
+# --------------------------------------------------------------------- 附件工具
+function Get-ReleaseAssets {
+    $r = Invoke-RestMethod -Method Get -Uri "$Api/repos/$Owner/$Repo/releases/$($rel.id)/assets" `
+         -Headers $headers -TimeoutSec 60
+    if ($null -eq $r) { return @() }
+    return @($r)
 }
+
+# 找一份「已经完整落库」的附件（state=uploaded 且大小对得上）
+function Find-CompleteAsset([string]$WantName, [long]$WantSize) {
+    foreach ($a in @(Get-ReleaseAssets)) {
+        if (-not $a -or -not $a.id) { continue }
+        if ($a.name -ne $WantName) { continue }
+        if ($a.state -and $a.state -ne 'uploaded') { continue }
+        if ([long]$a.size -ne $WantSize) { continue }
+        return $a
+    }
+    return $null
+}
+
+# 清掉残留：半截的（state != uploaded）、同名同号的、以及探针垃圾
+function Clear-StaleAssets {
+    foreach ($a in @(Get-ReleaseAssets)) {
+        if (-not $a -or -not $a.id) { continue }
+        $kill = $false
+        if ($a.state -and $a.state -ne 'uploaded') { $kill = $true }
+        elseif ($a.name -eq $assetName) { $kill = $true }
+        elseif ($a.name -eq $asciiName) { $kill = $true }
+        elseif ($a.name -like '*.probe') { $kill = $true }
+        if ($kill) {
+            Say ('  清理残留附件：' + $a.name + '  (state=' + $a.state + ', ' + [math]::Round($a.size / 1MB, 1) + ' MB)')
+            try {
+                Invoke-RestMethod -Method Delete -Uri $a.url -Headers $headers -TimeoutSec 60 | Out-Null
+            } catch {
+                Say ('  删除失败：' + $_.Exception.Message)
+            }
+        }
+    }
+}
+
+# 流式上传一个文件，返回 @{ok; asset; bytes; seconds; error}
+function Send-Asset([string]$UploadUrl, [string]$Path, [string]$Label) {
+    $size = (Get-Item -LiteralPath $Path).Length
+    $mb = [math]::Round($size / 1MB, 1)
+    $sw = [Diagnostics.Stopwatch]::StartNew()
+    $fs = $null
+    $sent = 0
+    try {
+        $fs = [IO.File]::OpenRead($Path)
+        $req = [Net.HttpWebRequest]::Create($UploadUrl)
+        $req.Method = 'POST'
+        $req.ContentType = 'application/octet-stream'
+        $req.Accept = 'application/vnd.github+json'
+        $req.UserAgent = 'expviz-release-publisher'
+        $req.Headers.Add('Authorization', ('Bearer ' + $token))
+        $req.ContentLength = $size
+        $req.AllowWriteStreamBuffering = $false      # 真·边读边传，不在内存里攒一份
+        $req.Timeout = 3600000
+        $req.ReadWriteTimeout = 180000      # 单次 socket 读写 3 分钟没动静 = 线路已死，立刻换一次
+        $req.KeepAlive = $true
+        $req.Proxy = $null                            # 直连
+        try { [Net.ServicePointManager]::Expect100Continue = $false } catch { }
+        try { $req.ServicePoint.SetTcpKeepAlive($true) } catch { }
+
+        $rs = $req.GetRequestStream()
+        $buf = New-Object byte[] 262144
+        $mark = 0
+        while (($n = $fs.Read($buf, 0, $buf.Length)) -gt 0) {
+            $rs.Write($buf, 0, $n)
+            $sent += $n
+            if (($sent - $mark) -ge 26214400) {       # 每 25MB 报一次，带速率和剩余时间
+                $mark = $sent
+                $sec = [math]::Round($sw.Elapsed.TotalSeconds, 0)
+                $rate = 0
+                if ($sec -gt 0) { $rate = [math]::Round(($sent / 1MB) / $sec, 2) }
+                $eta = 0
+                if ($rate -gt 0) { $eta = [math]::Round((($size - $sent) / 1MB) / $rate, 0) }
+                Say ('    已传 ' + [math]::Round($sent / 1MB, 0) + ' / ' + $mb + ' MB   ' + $sec + 's   ' + $rate + ' MB/s   剩约 ' + $eta + 's')
+            }
+        }
+        $rs.Close()
+        $sec = [math]::Round($sw.Elapsed.TotalSeconds, 0)
+        $resp = $req.GetResponse()
+        $rd = New-Object IO.StreamReader($resp.GetResponseStream())
+        $body = $rd.ReadToEnd()
+        $rd.Close(); $resp.Close()
+        $asset = $body | ConvertFrom-Json
+        Say ('    传输完成，用时 ' + $sec + 's')
+        return @{ ok = $true; asset = $asset; bytes = $sent; seconds = $sec }
+    } catch {
+        $sec = [math]::Round($sw.Elapsed.TotalSeconds, 0)
+        $msg = $_.Exception.Message
+        if ($_.Exception.InnerException) { $msg = $msg + '  ←  ' + $_.Exception.InnerException.Message }
+        $rate = 0
+        if ($sec -gt 0) { $rate = [math]::Round(($sent / 1MB) / $sec, 2) }
+        Say ('    传输中断：' + $msg)
+        Say ('    断点：已传 ' + [math]::Round($sent / 1MB, 1) + ' MB / ' + $mb + ' MB，用时 ' + $sec + 's，' + $rate + ' MB/s')
+        return @{ ok = $false; bytes = $sent; seconds = $sec; error = $msg }
+    } finally {
+        if ($fs) { try { $fs.Close() } catch { } }
+    }
+}
+
+# --------------------------------------------------------------------- 2) 传附件
+Say ''
+Say '清理 Release 上的残留附件……'
+Clear-StaleAssets
+
+# 2a) 探针：先用一个小文件把「中文附件名到底能不能原样存下来」验掉，
+#     免得 345MB 传完 5 分钟才发现名字被吃掉。
+$probeName = $assetName + '.probe'
+$probePath = Join-Path $env:TEMP ('expviz-probe-' + [Guid]::NewGuid().ToString('N') + '.bin')
+$useChinese = $true
 try {
-    $resp = $req.GetResponse()
-    $rd = New-Object IO.StreamReader($resp.GetResponseStream())
-    $body = $rd.ReadToEnd()
-    $rd.Close(); $resp.Close()
-    Say ('上传完成：' + $body)
+    [IO.File]::WriteAllBytes($probePath, [byte[]](1, 2, 3, 4, 5, 6, 7, 8))
+    Say ''
+    Say ('探针上传：验证中文附件名（' + $probeName + '）……')
+    $probeUrl = $uploadBase + '?name=' + [uri]::EscapeDataString($probeName)
+    $pr = Send-Asset -UploadUrl $probeUrl -Path $probePath -Label $probeName
+    if ($pr.ok -and $pr.asset.name -eq $probeName) {
+        Say ('    ✅ 中文名能原样保存 → 大文件就用中文名：' + $assetName)
+    } else {
+        $seen = ''
+        if ($pr.ok) { $seen = $pr.asset.name } else { $seen = '（上传失败）' }
+        Say ('    ⚠ 服务器把名字改成了「' + $seen + '」→ 大文件改用 ASCII 名：' + $asciiName)
+        $useChinese = $false
+    }
 } catch {
-    Write-Host ('上传未确认成功：' + $_.Exception.Message)
-    Write-Host '（请到 Release 页面看附件在不在）'
+    Say ('    ⚠ 探针没能跑通（' + $_.Exception.Message + '）→ 大文件改用 ASCII 名：' + $asciiName)
+    $useChinese = $false
+} finally {
+    try { if (Test-Path -LiteralPath $probePath) { Remove-Item -LiteralPath $probePath -Force } } catch { }
+}
+
+# 2b) 传大文件
+$nameToUse = $asciiName
+if ($useChinese) { $nameToUse = $assetName }
+
+$done = $false
+$finalAsset = $null
+for ($i = 1; $i -le $Attempts -and -not $done; $i++) {
+    Say ''
+    Say ('── 正式上传 尝试 ' + $i + ' / ' + $Attempts + ' （附件名：' + $nameToUse + '）──')
+    Clear-StaleAssets
+    $uploadUrl = $uploadBase + '?name=' + [uri]::EscapeDataString($nameToUse)
+    $r = Send-Asset -UploadUrl $uploadUrl -Path $Zip -Label $nameToUse
+    if ($r.ok) {
+        $finalAsset = $r.asset
+        if ($finalAsset.name -ne $nameToUse) {
+            Say ('    服务器存下的名字是「' + $finalAsset.name + '」，与预期不符。')
+            $finalAsset = $null
+        }
+        elseif ([long]$finalAsset.size -ne $zipSize) {
+            Say ('    大小对不上：服务器 ' + $finalAsset.size + ' / 本地 ' + $zipSize)
+            $finalAsset = $null
+        } else {
+            $done = $true
+        }
+    } else {
+        # 传的过程中断了，但服务器可能其实已经收全了
+        $chk = Find-CompleteAsset -WantName $nameToUse -WantSize $zipSize
+        if ($chk) {
+            Say '    服务器那边其实已经收全了，按成功处理。'
+            $finalAsset = $chk
+            $done = $true
+        }
+    }
+    if (-not $done -and $i -lt $Attempts) {
+        Say '    5 秒后重试……'
+        Start-Sleep -Seconds 5
+    }
 }
 
 # --------------------------------------------------------------------- 3) 收尾
+if (-not $done) {
+    Say ''
+    Say '❌ 附件没能挂上去。'
+    Say ('   常见原因：345MB 的单次长连接在部分网络下会被中途掐断。')
+    Say ('   换网络/换时段重跑本脚本通常就好了；脚本会自动清掉半截附件再传。')
+    exit 1
+}
+
 try {
     $final = Invoke-RestMethod -Method Get -Uri "$Api/repos/$Owner/$Repo/releases/$($rel.id)" -Headers $headers -TimeoutSec 60
+    Say ''
     Say ('附件      : ' + (($final.assets | ForEach-Object { $_.name + ' (' + [math]::Round($_.size / 1MB, 1) + ' MB)' }) -join ', '))
     Say ('正式发布  : ' + (-not $final.draft))
     Say ('Release   : ' + $final.html_url)
+    Say ('下载地址  : ' + $finalAsset.browser_download_url)
 } catch {
     Say ('Release   : https://github.com/' + $Owner + '/' + $Repo + '/releases/tag/' + $Tag)
 }
