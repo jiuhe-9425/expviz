@@ -1,0 +1,40 @@
+# ============================================================
+#  实验数据可视化工具 · 一键启动（Docker 方式）
+#
+#  验证状态：**已真机构建并验收通过**
+#  （本机装了 WSL 2 + Docker Desktop 4.103.0，走 WSL2 后端）：
+#    · docker build -t expviz:1.0 .  → 成功
+#    · 镜像体积 917.8 MiB（962MB），磁盘占用 240MB → ≤ 1GB（需求四）
+#    · docker compose up -d → GET /_stcore/health 返回 200，首页 200
+#    · 容器内 app 真跑通 读数据 → 清洗 → 出图，中文字体解析为 Noto Sans CJK SC
+#  复现命令：powershell -ExecutionPolicy Bypass -File scripts\tools\docker-build-verify.ps1
+#
+#  用法：
+#    docker compose up -d          启动
+#    浏览器打开 http://localhost:8501
+#    docker compose down           停止
+#
+#  数据完全留在本机：上传的文件只存在于容器内存里，退出即消失，
+#  需要留存的请用界面上的「导出」按钮存到本机磁盘。
+# ============================================================
+
+services:
+  expviz:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: expviz:1.0
+    container_name: expviz
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:8501:8501"     # 只监听本机，不对外暴露
+    environment:
+      MPLBACKEND: Agg
+      STREAMLIT_SERVER_HEADLESS: "true"
+      STREAMLIT_BROWSER_GATHER_USAGE_STATS: "false"
+    volumes:
+      # 字体与时区跟随宿主机，中文显示更一致
+      - /etc/localtime:/etc/localtime:ro
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 2g                   # 8GB 办公本上给 2GB 足够

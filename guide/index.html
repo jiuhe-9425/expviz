@@ -1,0 +1,490 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="expviz-token" content="__EXPVIZ_TOKEN__">
+<title>实验数据可视化工具 · 首次启动引导</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --card:#ffffff; --ink:#1b2430; --muted:#63707f;
+    --line:#e3e8ef; --accent:#1f7a8c; --accent-soft:#e6f4f6;
+    --ok:#1a7f4b; --warn:#a8620a; --err:#b3261e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:32px 20px 64px;background:var(--bg);color:var(--ink);
+       font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB",system-ui,-apple-system,"Segoe UI",sans-serif;
+       line-height:1.7;-webkit-font-smoothing:antialiased}
+  .wrap{max-width:760px;margin:0 auto}
+  header{text-align:center;margin-bottom:26px;position:relative}
+  .logo{width:62px;height:62px;margin:0 auto 14px;border-radius:16px;
+        background:linear-gradient(140deg,#1f7a8c,#3aa6b8);display:flex;align-items:center;justify-content:center;
+        box-shadow:0 6px 18px rgba(31,122,140,.22)}
+  .logo svg{width:34px;height:34px}
+  h1{font-size:22px;margin:0 0 6px;letter-spacing:.5px}
+  .sub{color:var(--muted);font-size:14px;margin:0}
+  .langbar{position:absolute;top:0;right:0;display:flex;gap:6px}
+  .langbar button{font-family:inherit;font-size:12.5px;font-weight:600;padding:5px 13px;border-radius:999px;
+                  cursor:pointer;background:#fff;border:1px solid var(--line);color:var(--muted)}
+  .langbar button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:22px 24px;
+        margin-bottom:16px;box-shadow:0 1px 3px rgba(20,30,45,.05)}
+  .step{display:flex;gap:14px;align-items:flex-start}
+  .num{flex:0 0 30px;height:30px;border-radius:50%;background:var(--line);color:var(--muted);
+       display:flex;align-items:center;justify-content:center;font-weight:700;font-size:14px;margin-top:2px}
+  .num.done{background:var(--ok);color:#fff}
+  .num.active{background:var(--accent);color:#fff}
+  .num.bad{background:var(--err);color:#fff}
+  .body{flex:1;min-width:0}
+  .body h3{margin:0 0 4px;font-size:16px}
+  .body p{margin:0;color:var(--muted);font-size:14px}
+  .tag{display:inline-block;padding:1px 9px;border-radius:20px;font-size:12px;font-weight:600;
+       vertical-align:2px;margin-left:8px}
+  .tag.ok{background:#e3f5ea;color:var(--ok)} .tag.bad{background:#fdecea;color:var(--err)}
+  .tag.wait{background:#fdf3e2;color:var(--warn)} .tag.idle{background:var(--line);color:var(--muted)}
+  pre.log{margin:14px 0 0;background:#0f1720;color:#cbd5e1;border-radius:10px;padding:12px 14px;
+          font-size:12px;line-height:1.55;max-height:230px;overflow:auto;
+          font-family:"Cascadia Mono",Consolas,"Courier New",monospace;white-space:pre-wrap;word-break:break-all}
+  .actions{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}
+  button{font-family:inherit;font-size:15px;font-weight:600;border-radius:9px;padding:11px 22px;cursor:pointer;
+         border:1px solid transparent;transition:.15s}
+  button.primary{background:var(--accent);color:#fff}
+  button.primary:hover{background:#196470}
+  button.ghost{background:#fff;border-color:var(--line);color:var(--ink)}
+  button.ghost:hover{border-color:var(--accent);color:var(--accent)}
+  button:disabled{opacity:.45;cursor:not-allowed}
+  .kv{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+  .kv span{background:var(--accent-soft);color:#0d5a68;border-radius:7px;padding:4px 11px;font-size:12.5px;
+           font-family:"Cascadia Mono",Consolas,monospace}
+  .kv span.bad{background:#fdecea;color:var(--err)}
+  .note{background:#fffaf0;border:1px solid #f3e2c0;color:#7a5a12;border-radius:10px;
+        padding:13px 16px;font-size:13.5px;margin-top:14px}
+  .note a{color:#0d5a68}
+  .note ol{margin:8px 0 0;padding-left:20px}
+  .note li{margin:4px 0}
+  .foot{text-align:center;color:var(--muted);font-size:12.5px;margin-top:26px;line-height:1.9}
+  .foot code{background:var(--card);border:1px solid var(--line);border-radius:6px;padding:1px 7px;
+             font-family:"Cascadia Mono",Consolas,monospace;font-size:12px}
+  .hide{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div class="langbar">
+      <button id="lang-zh" type="button">中文</button>
+      <button id="lang-en" type="button">English</button>
+    </div>
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <path d="M3 3v18h18"/><path d="M7 15l3.5-4 3 2.5L20 7"/>
+      </svg>
+    </div>
+    <h1 data-i18n="h1">实验数据可视化工具</h1>
+    <p class="sub" data-i18n="sub">首次启动引导 · 三步就能用起来</p>
+  </header>
+
+  <!-- 步骤 1：Python 环境 -->
+  <div class="card" id="card-py">
+    <div class="step">
+      <div class="num" id="n-py">1</div>
+      <div class="body">
+        <h3><span data-i18n="step_py">检查本机的 Python 环境</span><span class="tag idle" id="t-py" data-i18n="tag_checking">检测中</span></h3>
+        <p data-i18n="desc_py">这个软件需要电脑上有 Python（一种免费的编程语言运行环境）。</p>
+        <div class="kv" id="kv-py"></div>
+        <div class="note hide" id="n-py-help">
+          <b data-i18n-html="no_python_title">没有 Python？按下面三步装一下，大约 5 分钟：</b>
+          <ol>
+            <li data-i18n-html="py_step1">点下面的按钮，浏览器会打开 Python 官方下载页。</li>
+            <li data-i18n-html="py_step2">页面拉到最下方，点 <b>Windows installer (64-bit)</b> 下载。</li>
+            <li data-i18n-html="py_step3">双击下载好的安装包，<b>务必先勾选 “Add python.exe to PATH”</b>，再点 Install。</li>
+          </ol>
+          <div class="actions">
+            <a href="https://www.python.org/downloads/windows/" target="_blank" rel="noopener">
+              <button class="primary" data-i18n="btn_open_download">打开 Python 官方下载页</button>
+            </a>
+            <a href="https://mirrors.aliyun.com/python-release/windows/" target="_blank" rel="noopener">
+              <button class="ghost" data-i18n="btn_open_mirror">国内镜像下载（更快）</button>
+            </a>
+          </div>
+          <p style="margin:10px 0 0;font-size:13px;" data-i18n-html="reinstall_hint">装好后，<b>关掉这个页面，重新双击软件的启动文件</b>即可。</p>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 步骤 2：依赖 -->
+  <div class="card" id="card-dep">
+    <div class="step">
+      <div class="num" id="n-dep">2</div>
+      <div class="body">
+        <h3><span data-i18n="step_dep">准备绘图所需的组件</span><span class="tag idle" id="t-dep" data-i18n="tag_wait">等待</span></h3>
+        <p data-i18n-html="desc_dep">绘图库（Streamlit / pandas / matplotlib 等）需要安装一次，<b>只装一次</b>，以后离线也能用。</p>
+        <div class="kv" id="kv-dep"></div>
+        <div class="actions" id="act-dep">
+          <button class="primary" id="btn-install" data-i18n="btn_install">一键安装所需组件</button>
+        </div>
+        <pre class="log hide" id="log-dep"></pre>
+      </div>
+    </div>
+  </div>
+
+  <!-- 步骤 3：快捷方式 -->
+  <div class="card" id="card-sc">
+    <div class="step">
+      <div class="num" id="n-sc">3</div>
+      <div class="body">
+        <h3><span data-i18n="step_sc">创建桌面快捷方式</span><span class="tag idle" id="t-sc" data-i18n="tag_optional">可选</span></h3>
+        <p data-i18n-html="desc_sc">在桌面上放一个图标，以后<b>双击它</b>就能直接打开软件，不会再弹这个引导页。</p>
+        <div class="actions">
+          <button class="primary" id="btn-shortcut" data-i18n="btn_shortcut">在桌面创建快捷方式</button>
+          <button class="ghost" id="btn-skip" data-i18n="btn_skip">暂不创建</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- 步骤 4：启动 -->
+  <div class="card" id="card-go">
+    <div class="step">
+      <div class="num" id="n-go">4</div>
+      <div class="body">
+        <h3><span data-i18n="step_go">启动软件</span><span class="tag idle" id="t-go" data-i18n="tag_wait">等待</span></h3>
+        <p data-i18n="desc_go">准备就绪后启动。浏览器会自动打开软件界面。</p>
+        <div class="actions">
+          <button class="primary" id="btn-launch" disabled data-i18n="btn_launch">启动软件</button>
+          <button class="ghost" id="btn-log" data-i18n="btn_log">查看运行日志</button>
+        </div>
+        <pre class="log hide" id="log-main"></pre>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <span data-i18n="foot_local">全程本地运行，数据不会上传到任何服务器。</span><br>
+    <span data-i18n="foot_log">运行日志：</span><code id="log-path">—</code>
+  </div>
+</div>
+
+<script>
+/* 双语文案表。顺序：zh / en。新增语言再加一项。 */
+var I18N = {
+  zh: {
+    doc_title: '实验数据可视化工具 · 首次启动引导',
+    h1: '实验数据可视化工具',
+    sub: '首次启动引导 · 三步就能用起来',
+    step_py: '检查本机的 Python 环境',
+    step_dep: '准备绘图所需的组件',
+    step_sc: '创建桌面快捷方式',
+    step_go: '启动软件',
+    desc_py: '这个软件需要电脑上有 Python（一种免费的编程语言运行环境）。',
+    desc_dep: '绘图库（Streamlit / pandas / matplotlib 等）需要安装一次，<b>只装一次</b>，以后离线也能用。',
+    desc_sc: '在桌面上放一个图标，以后<b>双击它</b>就能直接打开软件，不会再弹这个引导页。',
+    desc_go: '准备就绪后启动。浏览器会自动打开软件界面。',
+    tag_checking: '检测中', tag_ready: '已就绪', tag_missing: '未检测到', tag_wait: '等待',
+    tag_installing: '安装中', tag_install_failed: '安装失败', tag_need_install: '待安装',
+    tag_created: '已创建', tag_skipped: '已跳过', tag_running: '运行中',
+    tag_starting: '启动中', tag_start_failed: '启动失败', tag_can_start: '可以启动',
+    tag_optional: '可选',
+    py_missing_msg: '本机未检测到可用的 Python 3.9+',
+    no_python_title: '没有 Python？按下面三步装一下，大约 5 分钟：',
+    py_step1: '点下面的按钮，浏览器会打开 Python 官方下载页。',
+    py_step2: '页面拉到最下方，点 <b>Windows installer (64-bit)</b> 下载。',
+    py_step3: '双击下载好的安装包，<b>务必先勾选 “Add python.exe to PATH”</b>，再点 Install。',
+    btn_open_download: '打开 Python 官方下载页',
+    btn_open_mirror: '国内镜像下载（更快）',
+    reinstall_hint: '装好后，<b>关掉这个页面，重新双击软件的启动文件</b>即可。',
+    btn_install: '一键安装所需组件',
+    btn_shortcut: '在桌面创建快捷方式',
+    btn_skip: '暂不创建',
+    shortcut_created: '快捷方式已创建',
+    btn_launch: '启动软件',
+    btn_log: '查看运行日志',
+    running: '正在运行…',
+    foot_local: '全程本地运行，数据不会上传到任何服务器。',
+    foot_log: '运行日志：',
+    missing_pkg: '缺少 {p}',
+    offline_ok: '包内自带离线安装包（无需联网）',
+    offline_ver_miss: '本机 Python 版本不在预置范围（{v}），需要联网安装一次',
+    need_online: '需要联网安装',
+    installing_ellipsis: '正在安装……',
+    unknown_error: '未知错误',
+    conn_lost: '连接中断',
+    lang_btn: 'English'
+  },
+  en: {
+    doc_title: 'Experimental Data Visualization Tool · First-run guide',
+    h1: 'Experimental Data Visualization Tool',
+    sub: 'First-run guide · usable in three steps',
+    step_py: 'Check the local Python environment',
+    step_dep: 'Prepare the plotting components',
+    step_sc: 'Create a desktop shortcut',
+    step_go: 'Start the application',
+    desc_py: 'This tool needs Python (a free programming language runtime) on the machine.',
+    desc_dep: 'The plotting libraries (Streamlit / pandas / matplotlib …) are installed once — <b>only once</b> — and work offline afterwards.',
+    desc_sc: 'Put an icon on your desktop so you can <b>double-click</b> it later. It opens the tool directly, without this guide.',
+    desc_go: 'Start once everything is ready. The tool opens in your browser.',
+    tag_checking: 'Checking', tag_ready: 'Ready', tag_missing: 'Not found', tag_wait: 'Waiting',
+    tag_installing: 'Installing', tag_install_failed: 'Install failed', tag_need_install: 'Needs installing',
+    tag_created: 'Shortcut created', tag_skipped: 'Skipped', tag_running: 'Running',
+    tag_starting: 'Starting', tag_start_failed: 'Failed to start', tag_can_start: 'Ready to start',
+    tag_optional: 'Optional',
+    py_missing_msg: 'No usable Python 3.9+ was found on this machine',
+    no_python_title: 'No Python? Install it in three steps — about five minutes:',
+    py_step1: 'Click the button below — your browser opens the official Python download page.',
+    py_step2: 'Scroll to the bottom and click <b>Windows installer (64-bit)</b>.',
+    py_step3: 'Run the downloaded installer and <b>tick “Add python.exe to PATH”</b> before you click Install.',
+    btn_open_download: 'Open the official download page',
+    btn_open_mirror: 'China mirror (faster)',
+    reinstall_hint: 'Once it is installed, <b>close this page and double-click the launcher again</b>.',
+    btn_install: 'Install the components',
+    btn_shortcut: 'Create the desktop shortcut',
+    btn_skip: 'Skip for now',
+    shortcut_created: 'Shortcut created',
+    btn_launch: 'Start the tool',
+    btn_log: 'Show the log',
+    running: 'Running…',
+    foot_local: 'Everything runs on your own machine. Nothing is uploaded anywhere.',
+    foot_log: 'Log file:',
+    missing_pkg: 'missing {p}',
+    offline_ok: 'Offline wheels are bundled (no internet needed)',
+    offline_ver_miss: 'Your Python version is outside the bundled range ({v}); one online install is required',
+    need_online: 'Internet access is required',
+    installing_ellipsis: 'Installing……',
+    unknown_error: 'Unknown error',
+    conn_lost: 'Connection lost',
+    lang_btn: '中文'
+  }
+};
+
+(function(){
+  var OFFLINE = location.protocol === 'file:';
+  var state = null;
+  var lang = 'zh';
+
+  function $(id){ return document.getElementById(id); }
+  function T(key, vars){
+    var s = (I18N[lang] && I18N[lang][key]) || (I18N.zh[key] || key);
+    if(vars){
+      Object.keys(vars).forEach(function(k){ s = s.split('{'+k+'}').join(vars[k]); });
+    }
+    return s;
+  }
+
+  /* 静态文案：一次填好，带 html 的用 innerHTML。 */
+  function applyStatic(){
+    document.documentElement.lang = (lang === 'zh') ? 'zh-CN' : 'en';
+    document.title = T('doc_title');
+    document.querySelectorAll('[data-i18n]').forEach(function(el){
+      el.textContent = T(el.getAttribute('data-i18n'));
+    });
+    document.querySelectorAll('[data-i18n-html]').forEach(function(el){
+      el.innerHTML = T(el.getAttribute('data-i18n-html'));
+    });
+    $('lang-zh').classList.toggle('on', lang === 'zh');
+    $('lang-en').classList.toggle('on', lang === 'en');
+    $('lang-zh').textContent = '中文';
+    $('lang-en').textContent = 'English';
+  }
+
+  function setTag(id, key, cls){
+    var el = $(id); if(!el) return;
+    el.textContent = T(key);
+    el.className = 'tag ' + (cls||'idle');
+  }
+  function setNum(id, cls){ var el=$(id); if(el) el.className='num '+(cls||''); }
+
+  /* 一次性 token：引导页跑在本机端口上，浏览器里别的网页也能往这里发 POST。
+     启动器把 token 注入本页面的 meta 标签，写操作必须带上它，别人猜不到。
+     用自定义 header 是故意的：跨源请求会先触发 CORS 预检，本机服务器不支持
+     OPTIONS，预检失败，浏览器根本不会把 POST 发出来。 */
+  function apiToken(){
+    var m = document.querySelector('meta[name="expviz-token"]');
+    var t = m ? (m.getAttribute('content') || '') : '';
+    if(!t || t === '__EXPVIZ_TOKEN__'){
+      t = new URLSearchParams(location.search).get('token') || '';
+    }
+    return t;
+  }
+  function apiHeaders(){
+    var h = {'X-Expviz-Token': apiToken()};
+    return h;
+  }
+  function get(url){
+    return fetch(url, {cache:'no-store', headers: apiHeaders()}).then(function(r){ return r.json(); });
+  }
+  function post(url){
+    return fetch(url, {method:'POST', headers: apiHeaders()}).then(function(r){ return r.json(); });
+  }
+
+  function render(s){
+    state = s;
+    var py = s.python || {};
+    var deps = s.deps || {};
+
+    // --- Python ---
+    if(py.ok){
+      setTag('t-py','tag_ready','ok'); setNum('n-py','done');
+      $('kv-py').innerHTML = '<span>Python ' + (py.version||'?') + '</span><span>' + (py.platform||'') + '</span>';
+      $('n-py-help').classList.add('hide');
+    }else{
+      setTag('t-py','tag_missing','bad'); setNum('n-py','bad');
+      $('kv-py').innerHTML = '<span class="bad">' + T('py_missing_msg') + '</span>';
+      $('n-py-help').classList.remove('hide');
+      $('n-py-help').querySelector('.actions').style.display = '';
+    }
+
+    // --- 依赖 ---
+    var missing = deps.missing || [];
+    if(deps.ok){
+      setTag('t-dep','tag_ready','ok'); setNum('n-dep','done');
+      var v = deps.versions || {};
+      var html = '';
+      Object.keys(v).forEach(function(k){ html += '<span>' + k + ' ' + v[k] + '</span>'; });
+      $('kv-dep').innerHTML = html;
+      $('act-dep').classList.add('hide');
+    }else{
+      setNum('n-dep','active');
+      var html2 = '';
+      (missing.length?missing:['dependencies']).forEach(function(m){
+        html2 += '<span class="bad">' + T('missing_pkg',{p:m}) + '</span>';
+      });
+      // 离线可用性要看**两个**字段，别混为一谈：
+      //   offline_wheels    —— 包里有没有离线 wheel 仓库（事实）
+      //   offline_supported —— **当前这个** Python 版本能不能离线装（事实）
+      // 离线依赖只覆盖 3.11–3.13：3.9/3.10/3.14 的机器上 wheel 在、锁不在，
+      // 安装器会改走在线 —— 这时必须说清「要联网一次」，
+      // 否则离线环境的用户会看到「无需联网」，然后卡死在下载上。
+      var offSup = (typeof s.offline_supported !== 'undefined') ? s.offline_supported : s.offline_wheels;
+      var offTxt;
+      if(offSup){
+        offTxt = T('offline_ok');
+      }else if(s.offline_wheels){
+        var vs = (s.offline_versions && s.offline_versions.length) ? s.offline_versions.join(' / ') : '';
+        offTxt = T('offline_ver_miss', {v: vs});
+      }else{
+        offTxt = T('need_online');
+      }
+      html2 += '<span>' + offTxt + '</span>';
+      $('kv-dep').innerHTML = html2;
+      $('act-dep').classList.toggle('hide', !!s.installing);
+      if(s.installing){
+        setTag('t-dep','tag_installing','wait');
+        $('log-dep').classList.remove('hide');
+        $('log-dep').textContent = s.install_tail || T('installing_ellipsis');
+      }else if(s.install_done && !s.install_ok){
+        setTag('t-dep','tag_install_failed','bad');
+        $('log-dep').classList.remove('hide');
+        $('log-dep').textContent = s.install_tail || '';
+      }else{
+        setTag('t-dep','tag_need_install','wait');
+      }
+    }
+
+    // --- 快捷方式 ---
+    if(s.shortcut){
+      setTag('t-sc','tag_created','ok'); setNum('n-sc','done');
+      $('btn-shortcut').disabled = true;
+      $('btn-shortcut').textContent = T('shortcut_created');
+      $('btn-skip').disabled = true;
+    }
+
+    // --- 启动 ---
+    var ready = py.ok && deps.ok;
+    $('btn-launch').disabled = !ready || s.phase === 'running';
+    if(s.phase === 'running'){
+      setTag('t-go','tag_running','ok'); setNum('n-go','done');
+      $('btn-launch').textContent = T('running');
+    }else if(s.phase === 'launching'){
+      setTag('t-go','tag_starting','wait'); setNum('n-go','active');
+    }else if(s.phase === 'error'){
+      setTag('t-go','tag_start_failed','bad'); setNum('n-go','bad');
+      $('log-main').classList.remove('hide');
+      $('log-main').textContent = s.message || T('unknown_error');
+    }else if(ready){
+      setTag('t-go','tag_can_start','ok'); setNum('n-go','active');
+    }else{
+      setTag('t-go','tag_wait','idle'); setNum('n-go','');
+    }
+    if(s.message && s.phase === 'error'){ $('log-main').classList.remove('hide'); $('log-main').textContent = s.message; }
+    $('log-path').textContent = s.log_path || '—';
+  }
+
+  function setLang(next){
+    lang = (next === 'en') ? 'en' : 'zh';
+    try { localStorage.setItem('expviz_guide_lang', lang); } catch(e){}
+    applyStatic();
+    if(state) render(state);
+  }
+
+  $('lang-zh').addEventListener('click', function(){ setLang('zh'); });
+  $('lang-en').addEventListener('click', function(){ setLang('en'); });
+
+  /* 语言优先级：URL 参数 > 上次选择 > 状态文件（启动器给的系统语言）> 浏览器语言 */
+  function initialLang(){
+    var q = new URLSearchParams(location.search).get('lang');
+    if(q === 'zh' || q === 'en') return q;
+    try{
+      var saved = localStorage.getItem('expviz_guide_lang');
+      if(saved === 'zh' || saved === 'en') return saved;
+    }catch(e){}
+    var nav = (navigator.language || 'zh').toLowerCase();
+    return nav.indexOf('zh') === 0 ? 'zh' : 'en';
+  }
+  lang = initialLang();
+  applyStatic();
+
+  if(OFFLINE){
+    // 完全没有 Python 时的纯说明页
+    document.querySelectorAll('.card').forEach(function(c,i){
+      if(i===0){ setTag('t-py','tag_missing','bad'); setNum('n-py','bad'); $('n-py-help').classList.remove('hide'); }
+      else { c.classList.add('hide'); }
+    });
+    $('n-py-help').querySelector('.actions').style.display = '';
+    return;
+  }
+
+  function poll(){
+    get('/api/status').then(function(s){
+      /* 首次拿到状态时，若用户没手动选过语言，就跟启动器一致（系统语言）。 */
+      try{
+        var saved = localStorage.getItem('expviz_guide_lang');
+        if(!saved && s.lang && s.lang !== lang){ lang = s.lang; applyStatic(); }
+      }catch(e){}
+      render(s);
+    }).catch(function(e){
+      setTag('t-py','conn_lost','bad');
+    });
+  }
+  setInterval(poll, 1500);
+  poll();
+
+  $('btn-install').addEventListener('click', function(){
+    this.disabled = true;
+    $('log-dep').classList.remove('hide');
+    post('/api/install').then(poll);
+  });
+  $('btn-shortcut').addEventListener('click', function(){
+    this.disabled = true;
+    post('/api/shortcut').then(poll);
+  });
+  $('btn-skip').addEventListener('click', function(){
+    setTag('t-sc','tag_skipped','idle');
+    this.disabled = true;
+    $('btn-shortcut').disabled = false;
+  });
+  $('btn-launch').addEventListener('click', function(){
+    post('/api/launch').then(poll);
+  });
+  $('btn-log').addEventListener('click', function(){
+    var el = $('log-main');
+    if(el.classList.contains('hide')){
+      fetch('/api/log',{cache:'no-store', headers: apiHeaders()}).then(function(r){return r.text();}).then(function(t){
+        el.textContent = t; el.classList.remove('hide');
+      });
+    } else { el.classList.add('hide'); }
+  });
+})();
+</script>
+</body>
+</html>

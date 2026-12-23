@@ -1,0 +1,89 @@
+# ============================================================
+#  交付包排除规则
+#  打包脚本只读 .gitignore 与本文件，代码里不写死任何文件名单。
+#
+#  规则语义（实现见 打包.py 的 _match）：
+#
+#    "/xxx"  → **根锚定**：只匹配根目录下那一层及其内容。
+#               不会命中 vendor/site-packages 里的同名目录。
+#               ⚠️ 这条防线是踩过坑才加的：
+#               规则写成 "tools/"（非锚定）时，会把
+#               vendor/site-packages/pandas/core/tools/ 整个吞掉，
+#               交付包里 import pandas 直接 ModuleNotFoundError，
+#               而开发机上根本看不出来。
+#
+#    "xxx"   → 匹配任意层级的同名文件/目录。
+#
+#    "*/xxx" → 匹配任意层级、以 xxx 结尾的路径（有意写宽时用）。
+# ============================================================
+
+# 版本库元信息
+.git/
+.gitignore
+.gitattributes
+.packageignore
+
+# CI 配置：只在 GitHub 仓库里有意义，交付包用不上
+.github/
+
+# 开发期文件（用户不需要）
+# 注意：**必须根锚定**，否则会连带排掉依赖里的同名目录。
+/tests/
+/tools/
+/scripts/tools/
+打包.py
+
+# 打包产物本身
+/dist/
+*.zip
+
+# 根目录散落的图（跑示例/测试时生成的「热图.png」这类）—— 不要进包。
+# 根锚定：只管根目录这一层，嵌套目录里的图片（matplotlib 自带的
+# sample data 等）照常保留。
+/*.png
+/*.svg
+
+# 运行时产物
+/logs/
+.state.json
+__pycache__/
+
+# 第三方依赖自带的测试目录 —— 运行用不到，去掉能省几十 MB。
+# 这一条是**故意**写宽的（任意层级的 tests/ 目录都排），
+# 所以上面项目自己的 /tests/ 必须根锚定，否则两者混在一起，
+# 分不清是哪条规则在起作用。
+*/tests/
+*/test/
+
+# pip --target 生成的 console-script 目录。
+# 本工具一律用 `python -m streamlit` 调用，用不上这些启动器；
+# 里面每个 .py 的 shebang 还带着**打包机的 Python 绝对路径**，属于不该外泄的信息。
+vendor/site-packages/bin/
+
+# 只排字节码缓存。**绝不能写 *.py[cod]** ——
+# 那个 gitignore 惯用写法里的 [cod] 也匹配 .pyd，
+# 而 .pyd 正是 numpy / pandas / matplotlib 的原生扩展模块。
+# 排掉它们，包里的科学计算库会全部导入失败（开发机因为文件本来就在，看不出来）。
+*.pyc
+*.pyo
+
+# …但 **vendor/site-packages 的字节码要留着**（这条必须排在上面两条之后，
+# 因为 打包.py 的规则是「后匹配后算」，否定规则要能覆盖前面的排除）。
+#
+# 为什么：包里没有 .pyc，用户第一次启动要把 pandas / numpy / matplotlib /
+# pyarrow 全部从源码编译一遍（实测十几秒），期间界面毫无反应，
+# 用户只会以为「双击没反应」。
+# Docker 镜像早就为此**刻意保留**了 __pycache__（284MB，删了冷启动变慢），
+# zip 交付包却一直排除着 —— 同一个教训只落实了一半。
+#
+# （打包.py 会把源文件 mtime 归一到偶数秒再编译：zip 的时间戳只有 2 秒精度，
+#   奇数秒的 mtime 经 zip 往返后会失效，字节码就白编译了。）
+!vendor/site-packages/**/__pycache__
+
+# 否定规则会覆盖前面的 */tests/ —— 所以依赖自带的测试目录里的缓存要再排一次。
+# （打包时目录剪枝本来就进不去，这里是第二道保险：以后有人改遍历逻辑也不会漏进去。）
+*/tests/__pycache__/
+*/test/__pycache__/
+
+# 注意：vendor/site-packages/ **要进包** —— 它是预置的离线依赖，
+#       目标机 Python 版本匹配时可直接用，解压即用、无需安装。

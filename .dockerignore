@@ -1,0 +1,30 @@
+# ============================================================
+#  构建上下文裁剪
+#
+#  这个文件**不影响镜像里装什么**，只影响「构建前要往守护进程传多少东西」。
+#  不裁剪的话：vendor/（离线依赖，237MB）+ dist/（交付包，326MB）
+#  ≈ 700MB 全得传给 docker 守护进程，白白多花好几分钟，
+#  而 Dockerfile 只 COPY 了 requirements.txt / app / guide / launcher.py。
+# ============================================================
+
+vendor/
+dist/
+logs/
+tests/
+tools/
+docs/
+scripts/
+assets/
+
+# 本地打包脚本与 Windows 启动器（容器里用不上）
+打包.py
+启动.cmd
+启动静默.vbs
+start.sh
+
+# 运行时产物与缓存
+.state.json
+__pycache__/
+*.pyc
+*.zip
+*.log

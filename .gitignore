@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# 运行时产物（不提交、不打包）
+vendor/site-packages/
+logs/
+.state.json
+
+# 离线 wheel 仓库（约 236 MB）
+# 这是**构建产物**，不进版本库：clone 之后跑
+#   python 打包.py --wheelhouse
+# 会自动从镜像重新下载并重建它（默认走清华镜像，240MB 视网速要几分钟）。
+# 锁文件 vendor/locks/*.txt 要提交 —— 它才是可复现的依赖契约。
+vendor/wheels/
+
+# 编辑器 / 系统
+.vscode/
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+
+# 打包产物
+dist/
+*.zip
+
+# 运行日志（安装/验收脚本写的日志只对那台机器有意义，别发到 GitHub）
+*.log

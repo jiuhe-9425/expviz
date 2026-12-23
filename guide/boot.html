@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>实验数据可视化工具 · 正在启动</title>
+<style>
+  :root{
+    --bg:#f5f7fa; --card:#ffffff; --ink:#1b2430; --muted:#63707f;
+    --line:#e3e8ef; --accent:#1f7a8c; --accent-soft:#e6f4f6;
+    --ok:#1a7f4b; --err:#b3261e;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;padding:0;min-height:100vh;background:var(--bg);color:var(--ink);
+       font-family:"Microsoft YaHei","PingFang SC","Hiragino Sans GB",system-ui,-apple-system,"Segoe UI",sans-serif;
+       line-height:1.7;-webkit-font-smoothing:antialiased;
+       display:flex;align-items:center;justify-content:center}
+  .wrap{max-width:560px;margin:0 auto;padding:32px 20px;text-align:center}
+  .logo{width:62px;height:62px;margin:0 auto 16px;border-radius:16px;
+        background:linear-gradient(140deg,#1f7a8c,#3aa6b8);display:flex;align-items:center;justify-content:center;
+        box-shadow:0 6px 18px rgba(31,122,140,.22)}
+  .logo svg{width:34px;height:34px}
+  h1{font-size:21px;margin:0 0 6px;letter-spacing:.5px}
+  .sub{color:var(--muted);font-size:14px;margin:0}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:26px 24px;margin-top:24px;
+        box-shadow:0 1px 3px rgba(20,30,45,.05);text-align:left}
+  .spin{width:34px;height:34px;margin:0 auto 16px;border-radius:50%;
+        border:3px solid var(--accent-soft);border-top-color:var(--accent);
+        animation:spin .9s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+  .done .spin{animation:none;border:3px solid var(--ok);position:relative}
+  .done .spin::after{content:"";position:absolute;left:11px;top:5px;width:8px;height:14px;
+        border:solid #fff;border-width:0 3px 3px 0;transform:rotate(45deg)}
+  .bad .spin{animation:none;border:3px solid var(--err)}
+  .state{font-size:16px;font-weight:600;margin:0 0 6px;text-align:center}
+  .hint{color:var(--muted);font-size:13.5px;margin:0;text-align:center}
+  .err{margin-top:16px;background:#fdecea;border:1px solid #f5c6c2;color:var(--err);
+       border-radius:10px;padding:12px 14px;font-size:13px;
+       font-family:"Cascadia Mono",Consolas,"Courier New",monospace;
+       white-space:pre-wrap;word-break:break-all;max-height:180px;overflow:auto;text-align:left}
+  a.go{display:inline-block;margin-top:18px;background:var(--accent);color:#fff;text-decoration:none;
+     font-size:15px;font-weight:600;border-radius:9px;padding:11px 24px}
+  .foot{color:var(--muted);font-size:12.5px;margin-top:22px}
+  /* 引导页 index.html 里有这条，这里也必须有：
+     少了它，错误框和「手动打开应用」按钮会在启动阶段就露出来（空的红条 + 一个点不动的按钮）。 */
+  .hide{display:none !important}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="logo">
+    <svg viewBox="0 0 24 24" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M3 3v18h18"/><path d="M7 15l3.5-4 3 2.5L20 7"/>
+    </svg>
+  </div>
+  <h1 id="title">实验数据可视化工具</h1>
+  <p class="sub" id="sub">正在启动</p>
+
+  <div class="card" id="card">
+    <div class="spin" id="spin"></div>
+    <p class="state" id="state">正在启动…</p>
+    <p class="hint" id="hint"></p>
+    <div class="err hide" id="err"></div>
+    <div id="linkbox" class="hide"><a class="go" id="go" href="#">打开</a></div>
+  </div>
+
+  <p class="foot" id="foot"></p>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  // 文案由 launcher 从 app/i18n.py 注入 —— 界面文案只有一个来源
+  var S = __EXPVIZ_BOOT_STRINGS__;
+  var $ = function (id) { return document.getElementById(id); };
+
+  function t(key, fallback) { return (S && S[key]) ? S[key] : (fallback || key); }
+
+  var lang = "zh";
+  try {
+    var q = new URLSearchParams(window.location.search).get("lang");
+    if (q === "en" || q === "zh") { lang = q; }
+  } catch (e) { /* 老浏览器就默认中文 */ }
+
+  $("title").textContent = t("boot_title", "实验数据可视化工具");
+  $("sub").textContent = t("boot_sub", "正在启动");
+  $("state").textContent = t("boot_starting", "正在启动…");
+  $("hint").textContent = t("boot_wait_hint", "");
+  $("foot").textContent = t("boot_foot", "");
+  $("go").textContent = t("boot_open", "打开");
+
+  var jumped = false;
+
+  function paint(state) {
+    var phase = state && state.phase;
+    var card = $("card");
+    if (phase === "running") {
+      card.classList.remove("bad");
+      card.classList.add("done");
+      $("state").textContent = t("boot_ready", "启动完成，正在打开…");
+      $("hint").textContent = "";
+      if (state.url && !jumped) {
+        jumped = true;
+        window.location.replace(state.url);
+      }
+      $("linkbox").classList.remove("hide");
+      $("go").setAttribute("href", state.url || "#");
+    } else if (phase === "error") {
+      card.classList.remove("done");
+      card.classList.add("bad");
+      $("state").textContent = t("boot_failed", "启动失败");
+      $("hint").textContent = t("boot_failed_hint", "");
+      $("err").textContent = state.message || "";
+      $("err").classList.remove("hide");
+    }
+  }
+
+  function poll() {
+    fetch("/api/boot-state?ack=1", { cache: "no-store" })
+      .then(function (r) { return r.json(); })
+      .then(paint)
+      .catch(function () { /* 启动器还没起来，下一轮再试 */ });
+  }
+
+  poll();
+  setInterval(poll, 500);
+})();
+</script>
+</body>
+</html>

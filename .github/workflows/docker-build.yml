@@ -1,0 +1,87 @@
+name: Docker 镜像构建
+
+# 这个工作流的意义：Dockerfile 在开发机上**没有 Docker / WSL，没法构建**。
+# 放到 CI 上构建，等于每次推送都替我们验一遍镜像能不能建、能不能起、
+# 体积有没有超过 1GB（需求四）。
+#
+# 推送标签 v* 时会把镜像推到 Docker Hub（需要仓库里配置过 secrets）。
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 构建镜像
+        # CI 跑在 GitHub 的机器上（不在国内），依赖源用官方 PyPI 更快更稳；
+        # Dockerfile 里默认的清华镜像是给国内构建用的。
+        run: docker build --build-arg PIP_INDEX_URL=https://pypi.org/simple -t expviz:1.0 .
+
+      - name: 体积检查（需求四：≤ 1GB）
+        run: |
+          size=$(docker image inspect expviz:1.0 --format '{{.Size}}')
+          echo "镜像体积：$size 字节（$((size / 1024 / 1024)) MB）"
+          if [ "$size" -gt 1073741824 ]; then
+            echo "::error::镜像超过 1GB，与需求四不符"
+            exit 1
+          fi
+
+      - name: 起容器并做健康检查
+        run: |
+          docker run -d --name expviz -p 8501:8501 expviz:1.0
+          for i in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8501/_stcore/health > /dev/null 2>&1; then
+              echo "健康检查通过（第 $i 次尝试）"
+              break
+            fi
+            if [ "$i" = "60" ]; then
+              echo "::error::60 次尝试后健康检查仍未通过"
+              docker logs expviz
+              exit 1
+            fi
+            sleep 2
+          done
+          curl -fsS http://127.0.0.1:8501/_stcore/health
+          echo
+          curl -fsS -o /dev/null -w "首页 HTTP 状态码：%{http_code}\n" http://127.0.0.1:8501/
+
+      - name: 容器里有没有中文字体（没有的话图上中文是方框）
+        run: |
+          docker exec expviz sh -c "fc-list | grep -i 'CJK' | head -3" || echo "未查到 CJK 字体"
+
+      - name: 在镜像内部真跑一遍 app（字体解析 + 读数据→清洗→出图）
+        # 只看端口通不够：裁剪依赖可能裁坏，只有真跑 app 的代码才知道。
+        run: |
+          docker run --rm -v "$PWD/scripts/tools/container_probe.py:/probe.py:ro" expviz:1.0 python /probe.py
+
+      - name: 体积报告
+        run: docker images expviz:1.0
+
+      - name: 收尾
+        if: always()
+        run: docker rm -f expviz || true
+
+  push-image:
+    # 只在打了版本标签时推镜像
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: ${{ secrets.DOCKERHUB_USERNAME }}/expviz:${{ github.ref_name }}
