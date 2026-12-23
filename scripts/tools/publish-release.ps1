@@ -30,7 +30,8 @@ param(
     [string]$Branch = 'main',
     [string]$Api = 'https://api.github.com',
     [int]$Attempts = 2,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$NotesOnly
 )
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -71,6 +72,8 @@ $assetName = Split-Path -Leaf $Zip
 $asciiName = 'expviz-' + $Tag + '.zip'
 $zipSize = (Get-Item -LiteralPath $Zip).Length
 $zipMB = [math]::Round($zipSize / 1MB, 1)
+# 交付包自己的 sha256 —— 正文里的校验值必须**来自文件本身**，不能手写（包一重打手写值就作废了）
+$localSha = (Get-FileHash -LiteralPath $Zip -Algorithm SHA256).Hash.ToLower()
 
 Say '============================================================'
 Say ' 发布 GitHub Release'
@@ -156,6 +159,29 @@ if ($rel.draft) {
 
 $uploadBase = ($rel.upload_url -replace '\{.*\}$', '')
 
+# 正文里的 {{SHA256}} 占位符：用交付包的实际哈希填上（校验值只有一个来源 = 文件本身）
+if ($notes.Contains('{{SHA256}}')) {
+    $notes = $notes.Replace('{{SHA256}}', $localSha)
+    Say '（正文里的 {{SHA256}} 已用交付包的实际 sha256 填入）'
+}
+
+# Release 正文必须和 notes 文件一致 —— 正文里写的文件名要和实际挂着的附件名对得上。
+# （附件名是探针验出来的，正文里的文件名是手写的：两个来源，必须在这里对齐。）
+if ($rel.body -ne $notes) {
+    $payload = @{ name = $Name; body = $notes } | ConvertTo-Json -Depth 5
+    $bytes = [Text.Encoding]::UTF8.GetBytes($payload)
+    $rel = Invoke-RestMethod -Method Patch -Uri "$Api/repos/$Owner/$Repo/releases/$($rel.id)" `
+           -Headers $headers -Body $bytes -ContentType 'application/json; charset=utf-8' -TimeoutSec 60
+    Say ('Release 正文已同步到 notes 文件（' + $rel.body.Length + ' 字）')
+} else {
+    Say 'Release 正文已经和 notes 文件一致，不用改。'
+}
+
+if ($NotesOnly) {
+    Say ('Release   : ' + $rel.html_url)
+    exit 0
+}
+
 # --------------------------------------------------------------------- 附件工具
 function Get-ReleaseAssets {
     $r = Invoke-RestMethod -Method Get -Uri "$Api/repos/$Owner/$Repo/releases/$($rel.id)/assets" `
@@ -182,9 +208,11 @@ function Clear-StaleAssets {
         if (-not $a -or -not $a.id) { continue }
         $kill = $false
         if ($a.state -and $a.state -ne 'uploaded') { $kill = $true }
-        elseif ($a.name -eq $assetName) { $kill = $true }
-        elseif ($a.name -eq $asciiName) { $kill = $true }
-        elseif ($a.name -like '*.probe') { $kill = $true }
+        elseif ($a.name -like '*probe*') { $kill = $true }
+        elseif ($a.name -like '*.uploading') { $kill = $true }
+        elseif ($a.name -like '*.old') { $kill = $true }
+        # 注意：**同名**的正式附件不在这里删。
+        # 它要留到新的那份传好、验过 digest 之后才换掉 —— 全程 Release 上都有一个能下载的附件。
         if ($kill) {
             Say ('  清理残留附件：' + $a.name + '  (state=' + $a.state + ', ' + [math]::Round($a.size / 1MB, 1) + ' MB)')
             try {
@@ -193,6 +221,39 @@ function Clear-StaleAssets {
                 Say ('  删除失败：' + $_.Exception.Message)
             }
         }
+    }
+}
+
+# 按 id 回读附件（服务器自己算的 sha256 就在 digest 字段里 —— 这是字节级的证据）
+function Get-AssetById([int]$Id) {
+    try {
+        return Invoke-RestMethod -Method Get -Uri "$Api/repos/$Owner/$Repo/releases/assets/$Id" `
+               -Headers $headers -TimeoutSec 60
+    } catch { return $null }
+}
+
+function Delete-Asset([int]$Id) {
+    try {
+        Invoke-RestMethod -Method Delete -Uri "$Api/repos/$Owner/$Repo/releases/assets/$Id" `
+               -Headers $headers -TimeoutSec 60 | Out-Null
+        Say ('    已删除附件 id=' + $Id)
+    } catch {
+        Say ('    删除附件失败：' + $_.Exception.Message)
+    }
+}
+
+# 改附件名（GitHub 的 update-a-release-asset 接口），成功返回新附件对象
+function Rename-Asset([int]$Id, [string]$NewName) {
+    try {
+        $bytes = [Text.Encoding]::UTF8.GetBytes((@{ name = $NewName } | ConvertTo-Json))
+        $a = Invoke-RestMethod -Method Patch -Uri "$Api/repos/$Owner/$Repo/releases/assets/$Id" `
+               -Headers $headers -Body $bytes -ContentType 'application/json; charset=utf-8' -TimeoutSec 60
+        if ($a.name -eq $NewName) { return $a }
+        Say ('    改完名服务器给的是「' + $a.name + '」，与预期不符。')
+        return $null
+    } catch {
+        Say ('    改名失败：' + $_.Exception.Message)
+        return $null
     }
 }
 
@@ -291,42 +352,94 @@ try {
 }
 
 # 2b) 传大文件
+#
+# 换手顺序很重要 —— **全程 Release 上都有一个能下载的附件**：
+#   1. 新文件先传到临时名 `<正式名>.uploading`
+#   2. 回读服务器算的 digest，和本地 SHA256 比对（字节级证明）
+#   3. 把旧的正式附件挪到 `<正式名>.old`
+#   4. 把新附件改名成正式名
+#   5. 才删掉 `.old`
+#   任何一步失败，旧附件都还能用（改名失败还会挪回去）。
 $nameToUse = $asciiName
 if ($useChinese) { $nameToUse = $assetName }
+$tempName = $nameToUse + '.uploading'
+$oldName = $nameToUse + '.old'
+
+# 本地包的 sha256 在文件头那段已经算好了（$localSha），传完拿它和服务器回的 digest 对比
 
 $done = $false
 $finalAsset = $null
+$useTemp = $true
 for ($i = 1; $i -le $Attempts -and -not $done; $i++) {
     Say ''
     Say ('── 正式上传 尝试 ' + $i + ' / ' + $Attempts + ' （附件名：' + $nameToUse + '）──')
     Clear-StaleAssets
-    $uploadUrl = $uploadBase + '?name=' + [uri]::EscapeDataString($nameToUse)
-    $r = Send-Asset -UploadUrl $uploadUrl -Path $Zip -Label $nameToUse
+    $target = $nameToUse
+    if ($useTemp) { $target = $tempName }
+    $uploadUrl = $uploadBase + '?name=' + [uri]::EscapeDataString($target)
+    $r = Send-Asset -UploadUrl $uploadUrl -Path $Zip -Label $target
     if ($r.ok) {
-        $finalAsset = $r.asset
-        if ($finalAsset.name -ne $nameToUse) {
-            Say ('    服务器存下的名字是「' + $finalAsset.name + '」，与预期不符。')
-            $finalAsset = $null
-        }
-        elseif ([long]$finalAsset.size -ne $zipSize) {
-            Say ('    大小对不上：服务器 ' + $finalAsset.size + ' / 本地 ' + $zipSize)
-            $finalAsset = $null
-        } else {
-            $done = $true
-        }
+        $up = $r.asset
     } else {
         # 传的过程中断了，但服务器可能其实已经收全了
-        $chk = Find-CompleteAsset -WantName $nameToUse -WantSize $zipSize
-        if ($chk) {
-            Say '    服务器那边其实已经收全了，按成功处理。'
-            $finalAsset = $chk
-            $done = $true
+        $chk = Find-CompleteAsset -WantName $target -WantSize $zipSize
+        if (-not $chk) {
+            Say '    5 秒后重试……'
+            Start-Sleep -Seconds 5
+            continue
+        }
+        Say '    服务器那边其实已经收全了，按成功处理。'
+        $up = $chk
+    }
+
+    # 字节级验证：服务器自己算的 sha256
+    $upd = Get-AssetById $up.id
+    if ($upd -and $upd.digest) {
+        $remote = ($upd.digest -replace '^sha256:', '').ToLower()
+        if ($remote -ne $localSha) {
+            Say ('    digest 对不上（服务器 ' + $remote.Substring(0, 16) + '… / 本地 ' + $localSha.Substring(0, 16) + '…）')
+            Say '    这次传的不完整，作废重来。'
+            Delete-Asset $up.id
+            continue
+        }
+        Say ('    digest 一致：sha256:' + $remote.Substring(0, 16) + '…  字节完整')
+    } else {
+        Say ('    服务器没给 digest，退回按 size 核对：' + $up.size + ' / ' + $zipSize)
+        if ([long]$up.size -ne $zipSize) {
+            Say '    大小对不上，作废重来。'
+            Delete-Asset $up.id
+            continue
         }
     }
-    if (-not $done -and $i -lt $Attempts) {
-        Say '    5 秒后重试……'
-        Start-Sleep -Seconds 5
+
+    if (-not $useTemp) {
+        $finalAsset = $upd
+        if (-not $finalAsset) { $finalAsset = $up }
+        $done = $true
+        break
     }
+
+    # 旧附件先挪开（不删！）—— 万一换名失败还能挪回去
+    $moved = @()
+    foreach ($a in @(Get-ReleaseAssets)) {
+        if ($a -and $a.id -and $a.name -eq $nameToUse) {
+            Say ('    把旧附件挪到 ' + $oldName + '（先不删）')
+            if (Rename-Asset -Id $a.id -NewName $oldName) { $moved += $a.id }
+        }
+    }
+    $renamed = Rename-Asset -Id $up.id -NewName $nameToUse
+    if ($renamed) {
+        foreach ($id in $moved) { Delete-Asset $id }
+        $finalAsset = $renamed
+        $done = $true
+        break
+    }
+    # 换名失败：旧附件挪回去，这次传的上传件删掉，改用正式名直接重传
+    Say '    换名失败，把旧附件挪回去……'
+    foreach ($id in $moved) { Rename-Asset -Id $id -NewName $nameToUse | Out-Null }
+    Delete-Asset $up.id
+    $useTemp = $false
+    Start-Sleep -Seconds 3
 }
 
 # --------------------------------------------------------------------- 3) 收尾

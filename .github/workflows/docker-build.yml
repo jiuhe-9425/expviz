@@ -76,11 +76,24 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+      # 没配 Docker Hub 凭据就**跳过**，不要把整个工作流染红 ——
+      # 仓库没有 Docker Hub 账号是常态，不该在 Actions 页面上留一个红叉。
+      - name: 检查有没有配置 Docker Hub 凭据
+        id: creds
+        run: |
+          if [ -z "${{ secrets.DOCKERHUB_USERNAME }}" ] || [ -z "${{ secrets.DOCKERHUB_TOKEN }}" ]; then
+            echo "has_creds=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::未配置 DOCKERHUB_USERNAME / DOCKERHUB_TOKEN，跳过推送镜像。"
+          else
+            echo "has_creds=true" >> "$GITHUB_OUTPUT"
+          fi
       - uses: docker/login-action@v3
+        if: steps.creds.outputs.has_creds == 'true'
         with:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/build-push-action@v6
+        if: steps.creds.outputs.has_creds == 'true'
         with:
           context: .
           push: true

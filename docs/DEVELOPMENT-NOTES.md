@@ -24,6 +24,7 @@ The Chinese version of this document lives in [`开发踩坑记录.md`](./开发
 | [G. Consistency](#g-consistency) | 5 | several statements that must line up |
 | [H. Containers and images](#h-containers-and-images) | 5 | Docker, build context, Linux differences |
 | [I. Startup and experience](#i-startup-and-experience) | 1 | three layers stacked behind "double-click does nothing" |
+| [J. Release and distribution](#j-release-and-distribution) | 3 | asset names, large uploads, the download path in China |
 
 ---
 
@@ -1567,6 +1568,118 @@ and then jumps to the app on its own.
 ask "**what is on the screen**" first, then "**how far did the log get**".
 "no reaction" and "it did not start" are two different things — here both were
 "no reaction", while the app had actually started perfectly well.
+
+---
+
+## J. Release and distribution
+
+### J1. A Chinese asset name gets eaten by the server
+
+**Symptom**: uploading the 345 MB delivery archive with
+`name=实验数据可视化工具-v1.0.zip`, the asset GitHub ended up storing was
+**`-v1.0.zip`** — the Chinese part was **dropped entirely**, only the ASCII suffix survived.
+
+**Root cause**: **not an encoding problem**. The script side was verified:
+`[uri]::EscapeDataString()` produces standard UTF-8 percent-encoding
+(`%E5%AE%9E%E9%AA%8C...`) and `HttpWebRequest.RequestUri.AbsoluteUri` keeps it verbatim.
+So **what went out was correct** — the **server** rewrote the non-ASCII asset name.
+
+**Fix**: **probe with 8 bytes before uploading the big file**.
+
+Before the real upload, send the same 8-byte file under the target name + `.probe`
+through the very same channel, then compare **the name the server stored**:
+
+- matches → keep the Chinese name;
+- does not match → fall back to an ASCII name (here: `expviz-v1.0.zip`).
+
+The probe is deleted right after (`Clear-StaleAssets` removes `*.probe`).
+
+**The cost**: the probe only changed the **asset name**, not **the file name written in the
+release body** — so the body said `实验数据可视化工具-v1.0.zip` while the asset was called
+`expviz-v1.0.zip`. **The asset name and the file name in the body are two sources; a probe
+fallback moves only one of them, so they drift.** Change both (the body lives in
+`scripts/tools/release-notes-v1.0.md`).
+
+**How to prove it**: do not look at the page for an attachment — look at the API:
+
+```powershell
+$r = Invoke-RestMethod -Headers @{ 'User-Agent' = 'expviz' } `
+     -Uri 'https://api.github.com/repos/<owner>/<repo>/releases/assets/<id>'
+$r.state   # must be 'uploaded'
+$r.size    # must equal the local file size in bytes
+$r.digest  # 'sha256:...' must equal the local SHA256 — byte-for-byte complete
+```
+
+GitHub now returns a `digest` field (sha256) directly on the asset object, which is
+**much stronger than "there is an attachment on the page"**. Measured in this project:
+remote `sha256:d4f0859d...438b` == local `sha256:d4f0859d...438b`.
+
+---
+
+### J2. A single long connection for 345 MB gets cut — the upload must be restartable
+
+**Symptom**: streaming POST with `HttpWebRequest`, at roughly **250 MB**:
+
+```
+Unable to write data to the transport connection: An existing connection was forcibly closed by the remote host
+```
+
+**Root cause**: long single-connection transfers get reset by intermediate devices on some
+networks. **The exact trigger is not pinned down** (time threshold or size threshold — not
+verified here), so the fix has to hold for **both** cases.
+
+> GitHub release assets **do not support resuming** — once it breaks, the whole file goes again.
+
+**Fix** (in `scripts/tools/publish-release.ps1`):
+
+| Move | Why |
+|---|---|
+| Stream with `FileStream` | never hits disk, never in a command line, never through a pipe |
+| `AllowWriteStreamBuffering = $false` | real streaming, do not buffer 345 MB in memory |
+| `ServicePointManager.Expect100Continue = $false` | skip the 100-continue handshake |
+| `ReadWriteTimeout = 180000` | 3 minutes of socket silence = the line is dead, **retry at once** (it was 1 hour = waiting forever) |
+| **delete the half-finished asset** before retrying | a truncated asset has `state = starter`; keeping it collides on name and leaves garbage |
+| print the rate and the ETA every 25 MB | a slow rate means do not sit and wait |
+
+**How to prove it**: compare the API `digest` with the local `SHA256` after the upload
+(see the end of J1). **"I can see an attachment on the page" does not count** — a truncated
+asset is visible on the page too.
+
+---
+
+### J3. On a Chinese network the GitHub asset domains are DNS-poisoned — "uploaded" ≠ "the user can download it"
+
+**Symptom**: while checking the download path on this machine:
+
+```
+release-assets.githubusercontent.com -> 127.0.0.1     ← points at the local machine
+raw.githubusercontent.com            -> 0.0.0.0      ← points at "nowhere"
+github.com -> 20.247.166.64  connection to 443 times out
+api.github.com                      → works
+```
+
+**Root cause**: DNS poisoning / sinkholing. **Nothing to do with the package or the account** —
+`api.github.com` works, so the API channel is fine, but **the domain that serves the
+downloads** points into a black hole.
+
+**Fix**: separate the two things:
+
+- the **authoritative copy** stays on the Release (reachable internationally, `digest`-verifiable);
+- users in China need **a separate reachable path** (network disk / mirror / accelerator),
+  and the release body should point at it.
+
+**Do not slip third-party accelerator URLs into the README on your own** — that is a trust
+decision and the user has to make it.
+
+**How to prove it**: verify the two things separately:
+
+1. **the file is intact on GitHub** → read the API through a channel that does **not** use
+   this machine's network (here: a server-side reader) and look at `state` / `size` / `digest`;
+2. **can this machine download it** → `Resolve-DnsName` for the resolution plus
+   `curl -sIL` to see how far the chain gets.
+
+Keeping them apart is what stops "the network is down" from being mistaken for
+"the package is broken".
 
 ---
 

@@ -5,10 +5,42 @@
 
 ## 下载
 
-**`实验数据可视化工具-v1.0.zip`（约 345MB）** —— 挂在这个 Release 上的附件。
+**`expviz-v1.0.zip`（约 345MB）** —— 挂在这个 Release 上的附件。
 
 解压到任意位置，双击 `启动.cmd` 即可。
 压缩包里已经带好了 Python 依赖 —— 本机有 Python 3.13 的话**解压即用**，什么都不用装。
+
+**完整性校验（SHA256）**：`{{SHA256}}`
+
+<!-- 下面的 SHA256 占位符由 scripts/tools/publish-release.ps1 用交付包的实际哈希自动填入，不要手写 -->
+
+### 国内网络下载指引（直连不通时）
+
+GitHub 的 Release 附件实际托管在 `release-assets.githubusercontent.com`，
+这个域名在部分国内运营商网络会被 **DNS 污染**（解析到 `127.0.0.1` 或 `0.0.0.0`），
+表现是「点下载没反应」「下载 0 字节」「连接超时」——
+**这不是附件坏了**，是链路被指向了黑洞。
+
+三种办法，按推荐顺序：
+
+1. **换网络，或者用代理** —— 最稳，隐私上也没有额外顾虑。
+   校园网 / 移动网络 / 手机热点之间换着试；或者给浏览器挂上代理再点下载。
+2. **给下载链接加个加速前缀** —— 原始链接一个字都不用改，前面拼一个加速域名：
+
+   ```
+   原始：https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
+   加速：https://gh-proxy.com/https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
+   ```
+
+   2026-12-24 实测能把本项目附件整个取回来（响应 200，`content-length` 与附件大小一致）
+   的加速站：`https://gh-proxy.com/`、`https://ghproxy.net/`、
+   `https://xsadwsd.kdns.fr/`、`https://fastgit.cc/`
+
+   > ⚠️ 这些是**第三方公益服务**，流量会经过别人的服务器，时不时会失效或换域名。
+   > 介意的话就用第 1 条。
+3. **用多线程下载工具** —— 把上面的加速链接丢进 IDM / Motrix / 迅雷。
+
+**下完请用上面的 SHA256 校验完整性** —— 加速站是中转方，理论上能看到、甚至改动传输内容。
 
 ## 它能做什么
 
@@ -50,10 +82,41 @@ No code, no server, and **your data never leaves your machine**.
 
 ## Download
 
-**`实验数据可视化工具-v1.0.zip` (≈ 345 MB)** — the asset attached to this release.
+**`expviz-v1.0.zip` (≈ 345 MB)** — the asset attached to this release.
 
 Unzip it anywhere and double-click `启动.cmd`. The Python dependencies are already
 bundled, so on a machine with Python 3.13 it works straight after unzipping.
+
+**Integrity check (SHA256)**: `{{SHA256}}`
+
+### If the download stalls (China network)
+
+GitHub serves release assets from `release-assets.githubusercontent.com`, and on some
+Chinese networks that domain is **DNS-poisoned** (resolved to `127.0.0.1` or `0.0.0.0`).
+You get "the download button does nothing", "0 bytes", or a connection timeout —
+**the file itself is fine**, the link is being pointed at a black hole.
+
+Three ways out, best first:
+
+1. **Change network, or use a proxy** — most reliable, least private-data involved.
+2. **Put an accelerator prefix in front of the link** — the original URL stays
+   byte-for-byte the same, you only prepend a domain:
+
+   ```
+   original:    https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
+   accelerated: https://gh-proxy.com/https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
+   ```
+
+   On 2026-12-24 these were verified to serve this exact attachment
+   (HTTP 200, `content-length` matching the asset): `https://gh-proxy.com/`,
+   `https://ghproxy.net/`, `https://xsadwsd.kdns.fr/`, `https://fastgit.cc/`
+
+   > ⚠️ These are **third-party public services** — traffic passes through someone
+   > else's server, and they go down or change domain from time to time.
+3. **Use a multi-threaded downloader** — feed the accelerated link to IDM / Motrix / Thunder.
+
+**Check the file once it is down** — an accelerator is a relay and can read, or even
+alter, what it passes on. Compare against the SHA256 above.
 
 ## What it does
 

@@ -69,11 +69,54 @@ the exported `.py` contains English comments and no stray Chinese.
 ### Option 1 — download the release archive (recommended)
 
 Go to the **Releases** page of this repository and download
-`实验数据可视化工具-v1.0.zip` (about 345 MB). Unzip it anywhere and double-click
+`expviz-v1.0.zip` (about 345 MB). Unzip it anywhere and double-click
 `启动.cmd`.
 
 The archive already contains the Python dependencies, so there is nothing to install
 on a machine that already has Python 3.13 — it works straight after unzipping.
+
+#### If the download stalls (China network)
+
+GitHub serves release assets from `release-assets.githubusercontent.com`, and on some
+Chinese networks that domain is **DNS-poisoned** (resolved to `127.0.0.1` or `0.0.0.0`).
+You get "the download button does nothing", "0 bytes", or a connection timeout —
+**the file itself is fine**, the link is being pointed at a black hole.
+
+Three ways out, best first:
+
+1. **Change network, or use a proxy** — the most reliable and the least private-data
+   involved. Try another of campus / mobile / hotspot; or put a proxy in the browser
+   and click download again.
+2. **Put an accelerator prefix in front of the link** — the original URL stays
+   byte-for-byte the same, you only prepend a domain:
+
+   ```
+   original:    https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
+   accelerated: https://gh-proxy.com/https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
+   ```
+
+   On 2026-12-24 these were verified to serve this exact attachment
+   (HTTP 200, `content-length` matching the asset): `https://gh-proxy.com/`,
+   `https://ghproxy.net/`, `https://xsadwsd.kdns.fr/`, `https://fastgit.cc/`
+
+   > ⚠️ These are **third-party public services** — the traffic passes through someone
+   > else's server, and they go down or change domain from time to time. If that
+   > bothers you, use option 1.
+
+3. **Use a multi-threaded downloader** — feed the accelerated link to IDM / Motrix /
+   Thunder. A single cross-border connection cannot saturate the link.
+
+**Check the file once it is down** — an accelerator is a relay and can read, or even
+alter, what it passes on. The **SHA256** of this archive is in the release notes:
+
+```
+Windows (PowerShell): Get-FileHash .\expviz-v1.0.zip -Algorithm SHA256
+macOS / Linux:        shasum -a 256 expviz-v1.0.zip
+```
+
+> If you simply cannot get this 345 MB file, "Option 2 — run it from the source tree"
+> and the Docker route both work without it: they only need the (small) repository
+> source, not the 345 MB bundle of offline dependencies.
 
 ### Option 2 — run it from the source tree
 

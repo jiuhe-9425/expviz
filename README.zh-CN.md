@@ -64,11 +64,50 @@
 
 ### 方式一：下载发布压缩包（推荐）
 
-到本仓库的 **Releases** 页面下载 `实验数据可视化工具-v1.0.zip`（约 345MB），
+到本仓库的 **Releases** 页面下载 `expviz-v1.0.zip`（约 345MB），
 解压到任意位置，双击 `启动.cmd` 即可。
 
 压缩包里已经带好了 Python 依赖 —— 本机有 Python 3.13 的话，**解压即用**，
 什么都不用装。
+
+#### 国内网络下载指引（直连不通时）
+
+GitHub 的 Release 附件实际托管在 `release-assets.githubusercontent.com`，
+这个域名在部分国内运营商网络会被 **DNS 污染**（解析到 `127.0.0.1` 或 `0.0.0.0`），
+表现是「点下载没反应」「下载 0 字节」「连接超时」——
+**这不是附件坏了**，是链路被指向了黑洞。
+
+三种办法，按推荐顺序：
+
+1. **换网络，或者用代理** —— 最稳，隐私上也没有额外顾虑。
+   校园网 / 移动网络 / 手机热点之间换着试；或者给浏览器挂上代理再点下载。
+2. **给下载链接加个加速前缀** —— 原始链接一个字都不用改，前面拼一个加速域名：
+
+   ```
+   原始：https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
+   加速：https://gh-proxy.com/https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
+   ```
+
+   2026-12-24 实测能把本项目附件整个取回来（响应 200，`content-length` 与附件大小一致）
+   的加速站：`https://gh-proxy.com/`、`https://ghproxy.net/`、
+   `https://xsadwsd.kdns.fr/`、`https://fastgit.cc/`
+
+   > ⚠️ 这些是**第三方公益服务**，流量会经过别人的服务器，时不时会失效或换域名。
+   > 介意的话就用第 1 条。
+
+3. **用多线程下载工具** —— 把上面的加速链接丢进 IDM / Motrix / 迅雷。
+   单条跨境连接吃不满带宽，多线程通常能把速度拉高一个量级。
+
+**下完请校验完整性** —— 加速站是中转方，理论上能看到、甚至改动传输内容。
+本压缩包的 **SHA256** 写在 Release 说明里：
+
+```
+Windows（PowerShell）：Get-FileHash .\expviz-v1.0.zip -Algorithm SHA256
+macOS / Linux：        shasum -a 256 expviz-v1.0.zip
+```
+
+> 实在拿不到这个 345MB 的大文件，README 里的「方式二」和 Docker 方式也走得通 ——
+> 那两条路只需要仓库源码（很小），不需要这个带离线依赖的大压缩包。
 
 ### 方式二：直接从源码跑
 
