@@ -152,11 +152,6 @@ if ($rel.draft) {
 }
 
 # --------------------------------------------------------------------- 2) 传附件
-# curl 的 Authorization 头走 **stdin**（--config -），不落在进程命令行里 ——
-# 否则 token 会出现在进程列表里，同一台机器上的别的程序看得见。
-$curl = Get-Command curl.exe -ErrorAction SilentlyContinue
-if (-not $curl) { Write-Host '找不到 curl.exe（Windows 10+ 自带）'; exit 1 }
-
 # 同一个 Release 上已经有同名附件的话，先删掉再传（重跑脚本用）
 try {
     $old = Invoke-RestMethod -Method Get -Uri "$Api/repos/$Owner/$Repo/releases/$($rel.id)/assets" -Headers $headers -TimeoutSec 60
@@ -168,17 +163,70 @@ try {
     }
 } catch { }
 
-$uploadUrl = $rel.upload_url -replace '\{.*\}$', ''
-$q = [uri]::EscapeDataString($assetName)
-$cfg = "header = `"Authorization: Bearer $token`"`nheader = `"Content-Type: application/octet-stream`"`nheader = `"Accept: application/vnd.github+json`""
+$uploadUrl = ($rel.upload_url -replace '\{.*\}$', '') + '?name=' + [uri]::EscapeDataString($assetName)
+
+# 传附件用 .NET 的 HttpWebRequest **流式**上传，不用 curl。
+#
+# 为什么不用 curl --config -（把认证头从 stdin 喂进去）：
+#   本机实测 curl 8.23.0 的「从 stdin 读配置」根本不工作 ——
+#   哪怕直写干净的字节（68 65 61 64 65 72 = "header"），它照样报
+#       curl: <stdin>:1 config file option '﻿header' is unknown
+#   而同样内容写成**配置文件**喂给它就完全正常。
+#   （curl 配 `--config <文件>` 没问题，只有 `-` 这种形式有问题。）
+#
+# 为什么不用 Invoke-WebRequest -InFile：它会把整个文件读进内存（345MB），
+#   而且 PS 5.1 对大 body 的处理不太稳。
+#
+# 为什么不用 curl 命令行带认证头：token 会出现在**进程命令行**里，
+#   同一台机器上的别的程序在任务管理器里能直接看到。
+#
+# 现在这样：token 只存在于本进程的内存（请求头对象），
+#   文件用 FileStream 边读边传，不落盘、不进命令行、不经任何管道。
+try { [Net.ServicePointManager]::SecurityProtocol = [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12 } catch { }
 
 Say ('开始上传 ' + $zipMB + ' MB（大文件，请别关窗口）……')
-$cfg | & curl.exe --config - --progress-bar --retry 3 --retry-delay 5 `
-        --data-binary "@$Zip" "$uploadUrl`?name=$q"
-$rc = $LASTEXITCODE
-if ($rc -ne 0) {
-    Write-Host ('上传失败，curl 退出码 ' + $rc + ' —— 换个网络再试一次，或在浏览器里手动挂附件。')
+$fs = [IO.File]::OpenRead($Zip)
+$req = [Net.HttpWebRequest]::Create($uploadUrl)
+$req.Method = 'POST'
+$req.ContentType = 'application/octet-stream'
+$req.Accept = 'application/vnd.github+json'
+$req.UserAgent = 'expviz-release-publisher'
+$req.Headers.Add('Authorization', "Bearer $token")
+$req.ContentLength = $fs.Length
+$req.Timeout = 3600000
+$req.ReadWriteTimeout = 3600000
+$req.Proxy = $null              # 直连（和推送脚本那条已验证可行的路径保持一致）
+$sent = 0
+$lastPrint = 0
+try {
+    $rs = $req.GetRequestStream()
+    $buf = New-Object byte[] 1048576
+    while (($n = $fs.Read($buf, 0, $buf.Length)) -gt 0) {
+        $rs.Write($buf, 0, $n)
+        $sent += $n
+        if (($sent - $lastPrint) -ge 52428800) {      # 每 50MB 报一次
+            $lastPrint = $sent
+            Write-Host ('    已传 ' + [math]::Round($sent / 1MB, 0) + ' / ' + $zipMB + ' MB')
+        }
+    }
+    $rs.Close()
+} catch {
+    Write-Host ('上传失败：' + $_.Exception.Message)
+    Write-Host '换个网络再试一次即可（脚本会删掉半截附件再传）；或在浏览器里手动挂附件。'
+    try { $fs.Close() } catch { }
     exit 1
+} finally {
+    try { $fs.Close() } catch { }
+}
+try {
+    $resp = $req.GetResponse()
+    $rd = New-Object IO.StreamReader($resp.GetResponseStream())
+    $body = $rd.ReadToEnd()
+    $rd.Close(); $resp.Close()
+    Say ('上传完成：' + $body)
+} catch {
+    Write-Host ('上传未确认成功：' + $_.Exception.Message)
+    Write-Host '（请到 Release 页面看附件在不在）'
 }
 
 # --------------------------------------------------------------------- 3) 收尾
