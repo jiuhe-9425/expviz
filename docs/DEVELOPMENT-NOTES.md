@@ -24,7 +24,7 @@ The Chinese version of this document lives in [`开发踩坑记录.md`](./开发
 | [G. Consistency](#g-consistency) | 5 | several statements that must line up |
 | [H. Containers and images](#h-containers-and-images) | 5 | Docker, build context, Linux differences |
 | [I. Startup and experience](#i-startup-and-experience) | 1 | three layers stacked behind "double-click does nothing" |
-| [J. Release and distribution](#j-release-and-distribution) | 3 | asset names, large uploads, the download path in China |
+| [J. Release and distribution](#j-release-and-distribution) | 4 | asset names, large uploads, the download path in China, reproducible builds |
 
 ---
 
@@ -1680,6 +1680,49 @@ decision and the user has to make it.
 
 Keeping them apart is what stops "the network is down" from being mistaken for
 "the package is broken".
+
+---
+
+### J4. The build picked up the system Pillow → the same source produced a different sha256
+
+**Symptom**: the tracked `assets/app.ico` changed bytes on every packaging run,
+so "no source change, but the sha256 of the zip is different" happened.
+
+**Root cause**: the icon is generated on the fly by `make_icon()` in `打包.py` with Pillow —
+and this machine has **two Pillows**:
+
+| Location | Version | Bytes for the same icon |
+|---|---|---|
+| `vendor/site-packages` (the shipped dependencies) | Pillow **13.0.0** | 6081 |
+| system Anaconda | Pillow **11.1.0** | 6121 |
+
+An ICO embeds PNG data, and the PNG encoding details change with the Pillow version —
+40 bytes apart, so the zip's sha256 changes with it. **Not a single line of code changed,
+but the artefact did.**
+
+**Fix**: **point the build at the shipped dependencies explicitly**:
+
+```powershell
+$env:PYTHONPATH = 'F:\expviz\vendor\site-packages'
+python 打包.py --zip
+```
+
+Leave that line out and the script **silently** uses the Pillow installed system-wide —
+no error, just a different artefact.
+
+**How to prove it**:
+
+```powershell
+python -c "import PIL; print(PIL.__version__, PIL.__file__)"
+# must be 13.0.0, and the path must be under vendor\site-packages
+```
+
+**Worth noting too**: `assets/app.ico` is a **build artefact** (nothing in the README
+references it) yet it is tracked by git — so every build leaves a binary diff in the history.
+
+**How to remember it**: **to make a build reproducible, first confirm *which* copy of the
+dependencies it used.** Any step that "generates a resource on the fly" writes the build
+environment into the artefact.
 
 ---
 
