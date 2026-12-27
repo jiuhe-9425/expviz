@@ -35,6 +35,8 @@ WHEELS = VENDOR / "wheels"
 DIST = HERE / "dist"
 REQUIREMENTS = HERE / "requirements.txt"
 PKG_NAME = "实验数据可视化工具"
+# 交付包版本号：**唯一来源就在这一行**，别在别处再写一遍版本号。
+PKG_VERSION = "v1.0.2"
 
 # 目标 Python 版本 → wheel 的 ABI 标签
 PY_TARGETS = [("3.11", "cp311"), ("3.12", "cp312"), ("3.13", "cp313")]
@@ -438,7 +440,7 @@ def ensure_ps1_bom() -> int:
 # ====================================================================== 打包
 def build_zip(rules: list, include_wheels: bool = True) -> Path:
     DIST.mkdir(exist_ok=True)
-    out = DIST / f"{PKG_NAME}-v1.0.zip"
+    out = DIST / f"{PKG_NAME}-{PKG_VERSION}.zip"
     if out.exists():
         out.unlink()
 

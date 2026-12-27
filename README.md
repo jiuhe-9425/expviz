@@ -69,7 +69,7 @@ the exported `.py` contains English comments and no stray Chinese.
 ### Option 1 — download the release archive (recommended)
 
 Go to the **Releases** page of this repository and download
-`expviz-v1.0.zip` (about 345 MB). Unzip it anywhere and double-click
+`expviz-v1.0.2.zip` (about 345 MB). Unzip it anywhere and double-click
 `启动.cmd`.
 
 The archive already contains the Python dependencies, so there is nothing to install
@@ -91,8 +91,8 @@ Three ways out, best first:
    byte-for-byte the same, you only prepend a domain:
 
    ```
-   original:    https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
-   accelerated: https://gh-proxy.com/https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
+   original:    https://github.com/jiuhe-9425/expviz/releases/download/v1.0.2/expviz-v1.0.2.zip
+   accelerated: https://gh-proxy.com/https://github.com/jiuhe-9425/expviz/releases/download/v1.0.2/expviz-v1.0.2.zip
    ```
 
    On 2026-12-24 these were verified to serve this exact attachment
@@ -110,8 +110,8 @@ Three ways out, best first:
 alter, what it passes on. The **SHA256** of this archive is in the release notes:
 
 ```
-Windows (PowerShell): Get-FileHash .\expviz-v1.0.zip -Algorithm SHA256
-macOS / Linux:        shasum -a 256 expviz-v1.0.zip
+Windows (PowerShell): Get-FileHash .\expviz-v1.0.2.zip -Algorithm SHA256
+macOS / Linux:        shasum -a 256 expviz-v1.0.2.zip
 ```
 
 > If you simply cannot get this 345 MB file, "Option 2 — run it from the source tree"

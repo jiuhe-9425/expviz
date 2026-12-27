@@ -64,7 +64,7 @@
 
 ### 方式一：下载发布压缩包（推荐）
 
-到本仓库的 **Releases** 页面下载 `expviz-v1.0.zip`（约 345MB），
+到本仓库的 **Releases** 页面下载 `expviz-v1.0.2.zip`（约 345MB），
 解压到任意位置，双击 `启动.cmd` 即可。
 
 压缩包里已经带好了 Python 依赖 —— 本机有 Python 3.13 的话，**解压即用**，
@@ -84,8 +84,8 @@ GitHub 的 Release 附件实际托管在 `release-assets.githubusercontent.com`�
 2. **给下载链接加个加速前缀** —— 原始链接一个字都不用改，前面拼一个加速域名：
 
    ```
-   原始：https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
-   加速：https://gh-proxy.com/https://github.com/jiuhe-9425/expviz/releases/download/v1.0/expviz-v1.0.zip
+   原始：https://github.com/jiuhe-9425/expviz/releases/download/v1.0.2/expviz-v1.0.2.zip
+   加速：https://gh-proxy.com/https://github.com/jiuhe-9425/expviz/releases/download/v1.0.2/expviz-v1.0.2.zip
    ```
 
    2026-12-24 实测能把本项目附件整个取回来（响应 200，`content-length` 与附件大小一致）
@@ -102,8 +102,8 @@ GitHub 的 Release 附件实际托管在 `release-assets.githubusercontent.com`�
 本压缩包的 **SHA256** 写在 Release 说明里：
 
 ```
-Windows（PowerShell）：Get-FileHash .\expviz-v1.0.zip -Algorithm SHA256
-macOS / Linux：        shasum -a 256 expviz-v1.0.zip
+Windows（PowerShell）：Get-FileHash .\expviz-v1.0.2.zip -Algorithm SHA256
+macOS / Linux：        shasum -a 256 expviz-v1.0.2.zip
 ```
 
 > 实在拿不到这个 345MB 的大文件，README 里的「方式二」和 Docker 方式也走得通 ——
