@@ -26,6 +26,149 @@ The Chinese version of this document lives in [`开发踩坑记录.md`](./开发
 | [I. Startup and experience](#i-startup-and-experience) | 1 | three layers stacked behind "double-click does nothing" |
 | [J. Release and distribution](#j-release-and-distribution) | 4 | asset names, large uploads, the download path in China, reproducible builds |
 
+**Look it up by symptom** → [Quick lookup table](#quick-lookup-table): all 49 entries, one line each.
+**Want to see how this project was actually built** → [Project walkthrough](#project-walkthrough).
+
+---
+
+## Quick lookup table
+
+> When something breaks, **find the symptom here first**, then open the matching entry in
+> groups A–J for the full evidence. This table only carries the one-line conclusion.
+
+**A. Dependencies and packaging**
+
+| Symptom | Entry | Root cause | Fix |
+|---|---|---|---|
+| The offline install hangs, pip backtracks forever | A1 | open version ranges | pin exact versions |
+| The generated lock file has only 31 packages, numpy/pandas missing | A2 | the ABI tag was written `cp11`, it must be `cp311` | generate with `packaging.tags`, never by hand |
+| protobuf is excluded from every lock file | A3 | an `abi3` baseline lives in the **py tag** | the tag rule must cover the py tag |
+| After unpacking into an empty directory numpy/pandas all fail to import | A4 | the exclusion `*.py[cod]` also removed `.pyd` | anchor the rule, exclude `.pyd` separately |
+| The delivery archive contains 13 `.exe` files | A5 | pip generates console-script launchers | delete them, always call `python -m` |
+| `pip download` runs 5 minutes and produces 0 files | A6 | the official index is extremely slow on some networks | use a mirror |
+| After unpacking, `import pandas` blows up | A7 | a non-anchored exclusion swallowed a same-named directory inside the dependencies | always anchor exclusions to the project tree |
+| Dependencies refuse to install on a Python 3.10 machine | A8 | the lock file "degraded" into another version | fail loudly, never degrade |
+
+**B. Version differences**
+
+| Symptom | Entry | Root cause | Fix |
+|---|---|---|---|
+| The box plot fails to render in the packaged environment but works on the dev machine | B1 | matplotlib 3.11 removed `labels` from `boxplot` | use `tick_labels` |
+| A wall of deprecation warnings on every rerun | B2 | `use_container_width` is past its deprecation date | use `width="stretch"` |
+| Switching an option raises KeyError | B3 | `format_func` is applied to the **display name** | look up by a stable id, render the label through i18n |
+| The delivered package raises SyntaxError on Python 3.11 | B4 | a backslash inside an f-string expression | move it into a variable |
+
+**C. Windows entry scripts**
+
+| Symptom | Entry | Root cause | Fix |
+|---|---|---|---|
+| Double-clicking the .cmd flashes a console and errors | C1 | cmd.exe reads batch files as ANSI code page | pure ASCII .cmd, English comments |
+| Parsing still misbehaves even with pure ASCII | C2 | the .cmd used LF line endings | .cmd must be CRLF |
+| Double-clicking reports "file not found" | C3 | "program name + arguments" was quoted as one variable | quote them separately |
+| The elevation script cannot tell whether it is admin | C4 | `WindowsIdentity.IsInRole` does not mean what you assume | probe for real (`net session`) |
+
+**D. Streamlit behaviour**
+
+| Symptom | Entry | Root cause | Fix |
+|---|---|---|---|
+| `streamlit run` dies with a RuntimeError | D1 | it decides "development mode" by looking for `site-packages` in the install path | the dependency path must contain `site-packages` |
+| The test says "switching to the box plot failed" but `at.exception` is empty | D2 | `st.stop()` makes exceptions **disappear** | assert the state change, not "no exception" |
+| `at.file_uploader` → AttributeError | D3 | AppTest does not support uploader/download_button | verify those two through e2e or HTTP |
+
+**E. Encoding and fonts**
+
+| Symptom | Entry | Root cause | Fix |
+|---|---|---|---|
+| Every Chinese character in the figure is a tofu box | E1 | mismatched dictionary keys | align the keys with the i18n dictionary |
+| Setting `font.family` still produces tofu boxes | E2 | matplotlib falls back **per character**, it does not pick one font | per-character fallback + a candidate list |
+| `C:\users` in a CSV comes out as `C:users` | E3 | the backslash is eaten by a Python string | raw string / pass it as an argument |
+| The exported source contains Chinese full-width brackets while the UI is English | E4 | Chinese punctuation leaks into English artefacts | a separate punctuation table for English |
+| The image clearly has a Chinese font package installed, yet every glyph is a box | E5 | the first face in a `.ttc` is not necessarily Simplified Chinese | pick the Simplified face explicitly |
+
+**F. Methodology**
+
+| Symptom | Entry | Root cause | Fix |
+|---|---|---|---|
+| It runs fine on the dev machine and fails inside the package | F1 | "it runs on my machine" ≠ "it runs inside the package" | the gate unpacks into an empty directory and really runs it |
+| The gate is green but the package is broken | F2 | the gate asserts the **code**, not the **artefact** | assert the artefact |
+| The gate itself is wrong and still green | F3 | the gate has no **reverse self-test** | break the artefact on purpose, the gate must go red |
+| After a failure you cannot tell which step broke | F4 | the subprocess output was swallowed by DEVNULL | failures must leave a trace |
+| Small samples are fine, real data crashes | F5 | small samples never exercise the large-data path | run it at real scale |
+| Whatever you type into the sidebar boxes changes nothing | F6 | the input has no **verifiable** path to the artefact | every input needs an assertion |
+| The fixture does not look like reality, so the test proves nothing | F7 | the fixture does not mimic the real shape | build the fixture from the real shape |
+| After one e2e run a zombie holds the port | F8 | the test did not clean up **its own** subprocesses | the test cleans up after itself |
+| Any web page can reach the guide page | F9 | the local HTTP endpoint had no least privilege | bind 127.0.0.1 only + a one-shot token |
+| No Docker on the dev machine, so the image cannot be verified | F10 | it cannot be built locally | reproduce it with the **same commands + same dependencies** on the target interpreter |
+
+**G. Consistency**
+
+| Symptom | Entry | Root cause | Fix |
+|---|---|---|---|
+| The comment says "group mean", the code computes the whole-column mean | G1 | the comment drifted from the code | a comment must be checkable against the code |
+| In the bar chart the `分组` column is not among the choices | G2 | the "common usage" was excluded from the candidates | keep the common usage in the candidates |
+| The downloaded data.csv has an extra anonymous index column | G3 | the export and the embedded source data disagree | export and source share one dataset |
+| Uploading a .xlsx says "unsupported" | G4 | the widget's type list and the reading logic disagree | align both lists |
+| A user on Python 3.10 sees "no network needed" and then hangs on a download | G5 | "the package ships offline wheels" ≠ "this machine can install offline" | read the version range from the lock file, three distinct messages |
+
+**H. Containers and images**
+
+| Symptom | Entry | Root cause | Fix |
+|---|---|---|---|
+| `docker build` sits at "transferring context" | H1 | the build context was not pruned | prune 720MB via .dockerignore |
+| Installing the dependencies inside the image fails | H2 | the Windows dependency lock was used in the image | the image gets its own lock |
+| The container will not start / the health check fails | H3 | the CMD and HEALTHCHECK do not match "the one that was really run" | align them item by item |
+| `docker build` fails right at the start | H4 | connecting directly to Docker Hub times out, at the **base image pull** | configure registry-mirrors |
+| `docker images` shows 1.12GB but the gate says it is fine | H5 | the image size comes in two numbers | judge by the exact `.Size` bytes |
+
+**I. Startup and experience**
+
+| Symptom | Entry | Root cause | Fix |
+|---|---|---|---|
+| Double-clicking the shortcut "does not open", although the app actually starts and the screen stays blank for a minute | I1 | three layers stacked: 18 s of dead port probing + no feedback in silent mode + compiling on first start | filter ports with bind + a "starting" page + precompiled `.pyc` |
+
+**J. Release and distribution**
+
+| Symptom | Entry | Root cause | Fix |
+|---|---|---|---|
+| The asset on the Release is named `-v1.0.zip` | J1 | the server eats the Chinese asset name entirely | probe with 8 bytes first, fall back to an ASCII name |
+| The 345 MB upload dies around 250 MB | J2 | a single long connection gets reset by intermediate devices | stream + auto-retry + delete the truncated asset |
+| Clicking download does nothing / downloads 0 bytes | J3 | the GitHub asset domains are DNS-poisoned | accelerator prefix + SHA256 verification |
+| No source change, yet the sha256 of a fresh build differs | J4 | the build picked up the system Pillow | pin `PYTHONPATH=vendor/site-packages` when packaging |
+
+---
+
+## Project walkthrough
+
+> This project hit 49 problems, but there are really only **five root causes**:
+> ① "it looks right" ≠ "it is right" (you verified the wrong thing);
+> ② environment and version differences;
+> ③ encoding / line endings / quoting on a Chinese Windows;
+> ④ state that leaves no trace, is not isolated, or is not cleaned up;
+> ⑤ the network. **Each class is worth remembering — not the 49 details.**
+
+| Stage | What was built | The most typical pitfall of that stage |
+|---|---|---|
+| 1. Offline dependencies | 68 wheels + a pre-extracted site-packages + three version locks | A1 open version ranges → pip backtracks forever; A2/A3 wrong tags → missing packages in the lock |
+| 2. Packaging and gate | `打包.py`: flat layout, exclusion rules, precompiled bytecode, mtime normalisation | A4 the exclusion rule removed `.pyd` too; F2 the gate must assert the **artefact** |
+| 3. The application | clean → detect column roles → five chart types → export PNG/SVG/CSV/**source** | B1 a removed parameter; E1/E2/E5 the tofu-box trio; G1/G3 comment-vs-export consistency |
+| 4. Bilingual | runtime language switch + dual-language documents | E4 Chinese punctuation leaking into English artefacts; B4 f-string backslash → SyntaxError on 3.11 |
+| 5. Windows entry points | 启动.cmd / 启动静默.vbs / illustrated guide / desktop shortcut | C1/C2 Chinese and line endings; C3 quoting; F9 least privilege for the local endpoint |
+| 6. The image | Dockerfile + compose + CI + a size gate | H1 a 720MB build context; H4 pulling Docker Hub from China; H5 the size comes in two numbers |
+| 7. Experience rework | "double-click does nothing" split into three layers, fixed one by one | I1 18 s of dead port probing + no feedback + compiling on first start (54s → 13.7s) |
+| 8. Publishing | repository + release asset + checksum + green CI | J1 the Chinese asset name eaten; J2 the 250 MB cut; J3 DNS poisoning; J4 Pillow version drift |
+
+**The three worth remembering above all** (if you only keep three):
+
+1. **The gate must assert the artefact, not the code** (F2/F3) —
+   a wrong exclusion rule is invisible on the dev machine; it only shows up when you
+   unpack into an empty directory and really run it.
+2. **For anything generated "on the fly", first confirm which copy of the dependencies
+   was used** (J4) — same source, same machine, a different Pillow produced a different
+   sha256.
+3. **When a user says "it does not open", ask "what is on the screen" first** (I1) —
+   "no reaction" and "it did not start" are two different things; here both were "no
+   reaction", while the app had actually started perfectly well.
+
 ---
 
 ## A. Dependencies and packaging
